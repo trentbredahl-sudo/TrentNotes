@@ -1,16 +1,15 @@
-import type { Board, Camera, Id, Item, Line } from './types';
+import type { Board, Camera, Face, Id, Item, Line } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { fitCamera, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
-import { checkCount } from './lines';
+import { faceOf, setFace as applyFacePatch } from './face';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
   el: HTMLElement;
   label: HTMLElement;
-  badge?: HTMLElement;
   x: number;
   y: number;
   w: number;
@@ -69,6 +68,8 @@ export interface View {
   zoomTo(id: Id, insets?: Insets): void;
   setTitle(id: Id, title: string, tag?: string): void;
   setBody(id: Id, body: Line[], tag?: string): void;
+  setFace(id: Id, patch: Partial<Face>, tag?: string): void;
+  fitToText(id: Id): void;
   focusItem(id: Id): void;
   load(next: Board): void;
   cameraChanged(): void;
@@ -81,15 +82,11 @@ const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-export function noteWidth(title: string, el?: HTMLElement, body?: Line[]): number {
+export function noteWidth(title: string, fontPx = 15): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
-  const style = el ? getComputedStyle(el) : getComputedStyle(document.body);
-  measureCtx.font = style.font || `${style.fontSize || '15px'} ${style.fontFamily || 'system-ui, sans-serif'}`;
-  let w = measureCtx.measureText(title).width + 28;
-  const c = checkCount(body);
-  if (c) {
-    w += measureCtx.measureText(`${c.done}/${c.total}`).width + 10;
-  }
+  const family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+  measureCtx.font = `${fontPx}px ${family}`;
+  const w = measureCtx.measureText(title).width + 28;
   return Math.min(280, Math.max(70, Math.ceil(w / 14) * 14));
 }
 
@@ -125,16 +122,14 @@ export function createView(
   const ctx = canvas.getContext('2d')!;
   const dotColor = getComputedStyle(root).getPropertyValue('--dot').trim() || '#3a3f47';
 
-  function syncBadge(item: Item, badge?: HTMLElement): void {
-    if (!badge) return;
-    const c = checkCount(item.body);
-    if (c) {
-      badge.textContent = `${c.done}/${c.total}`;
-      badge.hidden = false;
-    } else {
-      badge.textContent = '';
-      badge.hidden = true;
-    }
+  function applyFace(item: Item, d: Drawn): void {
+    if (item.kind !== 'note') return;
+    const f = faceOf(item);
+    d.el.classList.toggle('round', f.shape === 'round');
+    d.el.dataset.h = f.halign;
+    d.el.dataset.v = f.valign;
+    d.el.dataset.wrap = f.wrap;
+    d.el.style.setProperty('--fs', `${f.size}px`);
   }
 
   function makeEl(item: Item): Drawn {
@@ -143,13 +138,16 @@ export function createView(
     el.tabIndex = 0;
     const label = document.createElement('span');
     label.textContent = item.title;
-    let badge: HTMLElement | undefined;
     if (item.kind === 'note') {
       el.className = 'note';
-      badge = document.createElement('span');
-      badge.className = 'note-count';
-      syncBadge(item, badge);
-      el.append(label, badge);
+      const face = document.createElement('div');
+      face.className = 'face';
+      label.className = 'face-text';
+      face.appendChild(label);
+      const handle = document.createElement('div');
+      handle.className = 'handle';
+      handle.dataset.part = 'handle';
+      el.append(face, handle);
     } else {
       el.className = 'bucket';
       const title = document.createElement('div');
@@ -164,10 +162,9 @@ export function createView(
       el.append(title, handle);
     }
     world.appendChild(el);
-    return {
+    const d: Drawn = {
       el,
       label,
-      badge,
       x: item.x,
       y: item.y,
       w: item.w,
@@ -180,6 +177,8 @@ export function createView(
       wroteH: -1,
       moving: true,
     };
+    applyFace(item, d);
+    return d;
   }
 
   for (const item of Object.values(board.items)) drawn.set(item.id, makeEl(item));
@@ -378,7 +377,7 @@ export function createView(
         hooks.beforeChange?.();
         item.title = v;
         d.label.textContent = v;
-        if (item.kind === 'note') item.w = noteWidth(v, root, item.body);
+        if (item.kind === 'note' && !item.sized) item.w = noteWidth(v, faceOf(item).size);
       }
       input.remove();
       renaming = false;
@@ -425,7 +424,7 @@ export function createView(
     drawMode: false,
     addNote(title, parentId = null) {
       hooks.beforeChange?.();
-      const w = noteWidth(title, root);
+      const w = noteWidth(title);
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
       const item: Item = {
@@ -572,7 +571,7 @@ export function createView(
       hooks.beforeChange?.(tag);
       item.title = v;
       d.label.textContent = v;
-      if (item.kind === 'note') item.w = noteWidth(v, root, item.body);
+      if (item.kind === 'note' && !item.sized) item.w = noteWidth(v, faceOf(item).size);
       commit(id);
     },
     setBody(id, body, tag) {
@@ -581,8 +580,30 @@ export function createView(
       if (!item || !d || item.kind !== 'note') return;
       hooks.beforeChange?.(tag);
       item.body = body.map((l) => ({ text: l.text, check: l.check, done: l.done }));
-      item.w = noteWidth(item.title, root, item.body);
-      syncBadge(item, d.badge);
+      commit(id);
+    },
+    setFace(id, patch, tag) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note') return;
+      const prevSize = faceOf(item).size;
+      hooks.beforeChange?.(tag);
+      applyFacePatch(item, patch);
+      applyFace(item, d);
+      const nextSize = faceOf(item).size;
+      if (!item.sized && nextSize !== prevSize) {
+        item.w = noteWidth(item.title, nextSize);
+      }
+      commit(id);
+    },
+    fitToText(id) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note') return;
+      hooks.beforeChange?.();
+      delete item.sized;
+      item.w = noteWidth(item.title, faceOf(item).size);
+      item.h = NOTE_H;
       commit(id);
     },
     focusItem(id) {
@@ -607,7 +628,7 @@ export function createView(
           drawn.set(item.id, makeEl(item));
         } else {
           existing.label.textContent = item.title;
-          syncBadge(item, existing.badge);
+          applyFace(item, existing);
         }
       }
       if (selectedId && !board.items[selectedId]) {
