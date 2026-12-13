@@ -185,6 +185,7 @@
     <div class="field grow">
       <label for="new-note">New note</label>
       <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
+      <button type="submit" class="add-btn" disabled={!draft.trim()}>Add</button>
     </div>
     <div class="field">
       <label for="add-to">Add to</label>
@@ -341,6 +342,16 @@
     place-items: center;
   }
 
+  .add-btn {
+    flex: none;
+    padding: 0 12px;
+  }
+
+  .add-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
   .sidebar-toggle[aria-expanded='true'],
   .tools .toggle[aria-pressed='true'] {
     border-color: var(--accent);
@@ -392,8 +403,8 @@
     }
 
     .topbar select {
-      max-width: 120px;
-      width: 120px;
+      max-width: 108px;
+      width: 108px;
     }
   }
 </style>
