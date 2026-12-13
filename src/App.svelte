@@ -369,25 +369,7 @@
 <div class="shell" style:--bar-h="{barHeight}px">
   <div class="board" bind:this={boardEl}>
     <canvas class="dots" bind:this={canvasEl}></canvas>
-    {#if notice}
-    <div class="notice" role="status">
-      <span>{notice}</span>
-      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
-    </div>
-  {:else if deleteToast}
-    <div class="notice" role="status">
-      <span>{deleteToast}</span>
-      <button
-        type="button"
-        onclick={() => {
-          deleteToast = null;
-          clearTimeout(deleteTimer);
-          doUndo();
-        }}
-      >Undo</button>
-    </div>
-  {/if}
-</div>
+  </div>
   <form class="topbar" onsubmit={addNote} bind:clientHeight={barHeight}>
     <button
       type="button"
@@ -402,25 +384,7 @@
       <label for="new-note">New note</label>
       <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
       <button type="submit" class="add-btn" disabled={!draft.trim()}>Add</button>
-      {#if notice}
-    <div class="notice" role="status">
-      <span>{notice}</span>
-      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
-  {:else if deleteToast}
-    <div class="notice" role="status">
-      <span>{deleteToast}</span>
-      <button
-        type="button"
-        onclick={() => {
-          deleteToast = null;
-          clearTimeout(deleteTimer);
-          doUndo();
-        }}
-      >Undo</button>
-    </div>
-  {/if}
-</div>
     <div class="field">
       <label for="add-to">Add to</label>
       <select id="add-to" bind:value={target}>
@@ -429,48 +393,12 @@
           <option value={o.id}>{o.label}</option>
         {/each}
       </select>
-      {#if notice}
-    <div class="notice" role="status">
-      <span>{notice}</span>
-      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
-  {:else if deleteToast}
-    <div class="notice" role="status">
-      <span>{deleteToast}</span>
-      <button
-        type="button"
-        onclick={() => {
-          deleteToast = null;
-          clearTimeout(deleteTimer);
-          doUndo();
-        }}
-      >Undo</button>
-    </div>
-  {/if}
-</div>
   </form>
   <div class="tools">
     <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
     <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
-    {#if notice}
-    <div class="notice" role="status">
-      <span>{notice}</span>
-      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
-    </div>
-  {:else if deleteToast}
-    <div class="notice" role="status">
-      <span>{deleteToast}</span>
-      <button
-        type="button"
-        onclick={() => {
-          deleteToast = null;
-          clearTimeout(deleteTimer);
-          doUndo();
-        }}
-      >Undo</button>
-    </div>
-  {/if}
-</div>
+  </div>
   <Sidebar
     open={panelOpen}
     {rows}
