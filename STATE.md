@@ -1,7 +1,7 @@
 # STATE
 
 ## Now
-Milestone 1 code is complete (steps 0 to 7 done on the code side). Waiting for the owner's final try on the Android phone, with the new dot ripple and "Fit all". Do not call the milestone finished until they have.
+Milestone 1 is finished. The owner tried the final build (ripple, Fit all) and said it is all perfect. Next: Milestone 2 (see PLAN.md, later milestones).
 
 ## What works
 - Pan, wheel zoom, pinch zoom centred on cursor or fingers. Dot grid moves with the canvas.
