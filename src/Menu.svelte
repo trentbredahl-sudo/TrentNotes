@@ -7,6 +7,7 @@
     x: number;
     y: number;
     onOpen?: () => void;
+    onFormat?: () => void;
     onFitToText?: () => void;
     onRename: () => void;
     onZoom: () => void;
@@ -14,7 +15,7 @@
     onClose: () => void;
   }
 
-  let { title, path, x, y, onOpen, onFitToText, onRename, onZoom, onDelete, onClose }: Props = $props();
+  let { title, path, x, y, onOpen, onFormat, onFitToText, onRename, onZoom, onDelete, onClose }: Props = $props();
 
   let menuEl: HTMLDivElement;
   let left = $state(0);
@@ -90,6 +91,9 @@
   </div>
   {#if onOpen}
     <button type="button" role="menuitem" onclick={onOpen}>Open</button>
+  {/if}
+  {#if onFormat}
+    <button type="button" role="menuitem" onclick={onFormat}>Format</button>
   {/if}
   {#if onFitToText}
     <button type="button" role="menuitem" onclick={onFitToText}>Fit to text</button>

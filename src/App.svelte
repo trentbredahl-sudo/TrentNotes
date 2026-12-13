@@ -8,8 +8,10 @@
   import { stressBoard } from './board/stress';
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
+  import { faceOf } from './board/face';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
+  import Format from './Format.svelte';
 
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
@@ -50,6 +52,7 @@
   let barHeight = $state(64);
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let openNoteId = $state<string | null>(null);
+  let formatOpen = $state(false);
   let menu = $state<{
     id: string;
     kind: 'note' | 'bucket';
@@ -124,6 +127,24 @@
   $effect(() => {
     if (openNoteId && !openNoteData) {
       openNoteId = null;
+    }
+  });
+
+  const selectedNote = $derived.by(() => {
+    version;
+    if (!view || !sel) return null;
+    const item = view.board.items[sel.id];
+    if (!item || item.kind !== 'note') return null;
+    return {
+      id: item.id,
+      face: faceOf(item),
+      sized: Boolean(item.sized),
+    };
+  });
+
+  $effect(() => {
+    if (formatOpen && !selectedNote) {
+      formatOpen = false;
     }
   });
 
@@ -245,6 +266,10 @@
     };
     refresh();
     const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && formatOpen) {
+        formatOpen = false;
+        return;
+      }
       if (e.key === 'Escape' && panelOpen && isPhone()) {
         panelOpen = false;
         return;
@@ -411,6 +436,13 @@
     <button
       type="button"
       class="toggle"
+      aria-pressed={formatOpen}
+      disabled={!selectedNote}
+      onclick={() => (formatOpen = !formatOpen)}
+    >Format</button>
+    <button
+      type="button"
+      class="toggle"
       aria-pressed={snapOn}
       onclick={() => {
         snapOn = !snapOn;
@@ -464,6 +496,14 @@
             openNote(id);
           }
         : undefined}
+      onFormat={m.kind === 'note'
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            view?.setSelected(id);
+            formatOpen = true;
+          }
+        : undefined}
       onFitToText={m.kind === 'note' && m.sized
         ? () => {
             const id = m.id;
@@ -486,6 +526,19 @@
         const id = m.id;
         closeMenu(false);
         view?.removeItem(id);
+      }}
+    />
+  {/if}
+  {#if formatOpen && selectedNote}
+    {@const fn = selectedNote}
+    <Format
+      face={fn.face}
+      sized={fn.sized}
+      onChange={(patch) => view?.setFace(fn.id, patch, `face-${fn.id}`)}
+      onFitToText={() => view?.fitToText(fn.id)}
+      onClose={() => {
+        formatOpen = false;
+        view?.focusItem(fn.id);
       }}
     />
   {/if}
@@ -587,9 +640,14 @@
     white-space: nowrap;
   }
 
-  .topbar button:hover,
-  .tools button:hover {
+  .topbar button:hover:not(:disabled),
+  .tools button:hover:not(:disabled) {
     background: #454c55;
+  }
+
+  .tools button:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .topbar button:focus-visible,
