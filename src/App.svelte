@@ -1,31 +1,69 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick as svelteTick } from 'svelte';
   import { seedBoard } from './board/seed';
-  import { createView, type View } from './board/view';
+  import { createView, type Insets, type View } from './board/view';
   import { attachInput } from './board/input';
   import { pathOf } from './board/model';
+  import { ancestorIds, bucketOptions, buildRows } from './board/tree';
+  import Details from './Details.svelte';
 
   let boardEl: HTMLDivElement;
   let canvasEl: HTMLCanvasElement;
+  let panelEl = $state<HTMLElement | undefined>();
   let view: View | undefined;
   let draft = $state('');
+  let target = $state('');
   let drawing = $state(false);
-  let sel = $state<{ id: string; title: string; path: string; kind: string } | null>(null);
+  let panelOpen = $state(false);
+  let fontSize = $state(15);
+  let filter = $state('');
+  let expanded = $state(new Set<string>());
+  let version = $state(0);
+  let barHeight = $state(65);
+  let sel = $state<{ id: string; title: string; path: string } | null>(null);
+  let lastSelId: string | null = null;
+
+  const rows = $derived.by(() => {
+    version;
+    return view ? buildRows(view.board, expanded, filter) : [];
+  });
+  const options = $derived.by(() => {
+    version;
+    return view ? bucketOptions(view.board) : [];
+  });
 
   function refresh() {
+    version++;
     const id = view?.getSelected();
     const item = id && view ? view.board.items[id] : null;
     if (!view || !item) {
       sel = null;
+      lastSelId = null;
       return;
     }
     const path = pathOf(view.board, item.id);
-    sel = {
-      id: item.id,
-      title: item.title,
-      kind: item.kind,
-      path: path.length ? path.join(' > ') : 'Top level',
-    };
+    sel = { id: item.id, title: item.title, path: path.length ? path.join(' > ') : 'Top level' };
+    if (item.id !== lastSelId) {
+      lastSelId = item.id;
+      // Follow the selection: the picker points at the bucket it sits in, and the tree reveals it.
+      target = item.kind === 'bucket' ? item.id : (item.parent ?? '');
+      const open = ancestorIds(view.board, item.id);
+      if (open.some((a) => !expanded.has(a))) expanded = new Set([...expanded, ...open]);
+      revealRow(item.id);
+    }
+  }
+
+  async function revealRow(id: string) {
+    await svelteTick();
+    panelEl?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function insets(): Insets {
+    if (!panelOpen || !panelEl) return { left: 0, bottom: 0 };
+    const r = panelEl.getBoundingClientRect();
+    return window.matchMedia('(max-width: 700px)').matches
+      ? { left: 0, bottom: r.height }
+      : { left: r.width, bottom: 0 };
   }
 
   onMount(() => {
@@ -36,6 +74,7 @@
     view.cameraChanged();
     view.hooks.change = refresh;
     view.hooks.drawMode = (on) => (drawing = on);
+    refresh();
     const detach = attachInput(view);
     return () => {
       detach();
@@ -47,27 +86,57 @@
     e.preventDefault();
     const title = draft.trim();
     if (!title || !view) return;
-    view.addNote(title);
+    const parent = target && view.board.items[target] ? target : null;
+    view.addNote(title, parent);
     draft = '';
   }
 
-  function toggleDraw() {
-    view?.setDrawMode(!drawing);
+  function toggleRow(id: string) {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    expanded = next;
   }
 </script>
 
-<div class="shell">
+<div class="shell" style:--bar-h="{barHeight}px" style:--strip-h="{sel ? 68 : 0}px">
   <div class="board" bind:this={boardEl}>
     <canvas class="dots" bind:this={canvasEl}></canvas>
   </div>
-  <form class="topbar" onsubmit={addNote}>
-    <label for="new-note">New note</label>
-    <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
-    <button type="button" class="toggle" aria-pressed={drawing} onclick={toggleDraw}>Draw bucket</button>
-    <button type="button" onclick={() => view?.fitAll()}>Fit all</button>
+  <form class="topbar" onsubmit={addNote} bind:clientHeight={barHeight}>
+    <div class="field grow">
+      <label for="new-note">New note</label>
+      <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
+    </div>
+    <div class="field">
+      <label for="add-to">Add to</label>
+      <select id="add-to" bind:value={target}>
+        <option value="">Canvas (top level)</option>
+        {#each options as o (o.id)}
+          <option value={o.id}>{o.label}</option>
+        {/each}
+      </select>
+    </div>
+    <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
+    <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
+    <button type="button" class="toggle" aria-pressed={panelOpen} onclick={() => (panelOpen = !panelOpen)}>Details</button>
   </form>
+  {#if panelOpen}
+    <Details
+      {rows}
+      selectedId={sel?.id ?? null}
+      {fontSize}
+      bind:filter
+      bind:panel={panelEl}
+      onToggle={toggleRow}
+      onSelect={(id) => view?.setSelected(id)}
+      onZoom={(id) => view?.zoomTo(id, insets())}
+      onRename={(id, title) => view?.setTitle(id, title)}
+      onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
+    />
+  {/if}
   {#if sel}
-    <div class="strip" role="status">
+    <div class="strip" class:with-panel={panelOpen} role="status">
       <div class="strip-text">
         <span class="strip-title">{sel.title}</span>
         <span class="strip-path">{sel.path}</span>

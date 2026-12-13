@@ -1,7 +1,16 @@
 # STATE
 
 ## Now
-Milestone 1 is finished. The owner tried the final build (ripple, Fit all) and said it is all perfect. Next: Milestone 2 (see PLAN.md, later milestones).
+Milestone 2 built in one go (capture bar with bucket picker, details tree, zoom to item). Waiting for the owner to try it on PC and phone.
+
+## Milestone 2 (code written, not yet seen in a browser)
+- "Add to" picker in the top bar: new notes go into the chosen bucket (placed under its children, bucket grows). It follows the selection.
+- Details panel ("Details" button): left sidebar on desktop, bottom sheet on phone. Canvas is the root, buckets are folders (listed first), notes are files. Chevrons expand and collapse. Filter field. A- and A+ buttons change text size.
+- Tap selects. Double click or double tap zooms the camera to the item (spring). Hold 0.5s renames in place. There is no double click zoom on the canvas itself.
+- Tests: 28 pass (added tree ordering, filter, ancestors, picker labels). Not verified in a browser.
+
+## Before: Milestone 1
+Milestone 1 was finished and accepted by the owner.
 
 ## What works
 - Pan, wheel zoom, pinch zoom centred on cursor or fingers. Dot grid moves with the canvas.

@@ -2,8 +2,8 @@ import type { Board, Camera, Id, Item } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { fitCamera, worldToScreen } from './camera';
-import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, removeItem, reparent } from './model';
-import { HEADER, MIN_BUCKET_H, MIN_BUCKET_W, settle } from './settle';
+import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, removeItem, reparent } from './model';
+import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
   el: HTMLElement;
@@ -21,6 +21,11 @@ interface Drawn {
   moving: boolean;
 }
 
+export interface Insets {
+  left: number;
+  bottom: number;
+}
+
 export interface Hooks {
   change?: () => void;
   drawMode?: (on: boolean) => void;
@@ -32,7 +37,7 @@ export interface View {
   root: HTMLElement;
   hooks: Hooks;
   drawMode: boolean;
-  addNote(title: string): Item;
+  addNote(title: string, parentId?: Id | null): Item;
   createBucket(x: number, y: number, w: number, h: number): Item;
   removeItem(id: Id): void;
   startRename(id: Id): void;
@@ -48,7 +53,10 @@ export interface View {
   /** Wake one item (or all) so the loop springs it toward its data position. */
   wake(id?: Id): void;
   /** Springs the camera so every item is in view. */
-  fitAll(): void;
+  fitAll(insets?: Insets): void;
+  /** Springs the camera so one item fills the view. */
+  zoomTo(id: Id, insets?: Insets): void;
+  setTitle(id: Id, title: string): void;
   cameraChanged(): void;
   size(): { width: number; height: number };
   destroy(): void;
@@ -349,12 +357,22 @@ export function createView(
     return `${prefix}${Date.now().toString(36)}${counter++}`;
   }
 
-  function add(item: Item): void {
+  function add(item: Item, keepParent = false): void {
     board.items[item.id] = item;
     drawn.set(item.id, makeEl(item));
-    reparent(board, item.id);
+    if (!keepParent) reparent(board, item.id);
     if (item.kind === 'bucket') adoptInto(board, item.id);
     commit(item.id);
+  }
+
+  function flyTo(box: { x: number; y: number; w: number; h: number }, insets?: Insets): void {
+    const target = fitCamera(box, width, height, {
+      top: 90,
+      right: 40,
+      bottom: 100 + (insets?.bottom ?? 0),
+      left: 40 + (insets?.left ?? 0),
+    });
+    fit = { ...target, vx: 0, vy: 0, vz: 0 };
   }
 
   const view: View = {
@@ -363,7 +381,7 @@ export function createView(
     root,
     hooks,
     drawMode: false,
-    addNote(title) {
+    addNote(title, parentId = null) {
       const w = noteWidth(title);
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
@@ -377,7 +395,21 @@ export function createView(
         w,
         h: NOTE_H,
       };
-      add(item);
+      const bucket = parentId ? board.items[parentId] : null;
+      if (bucket && bucket.kind === 'bucket') {
+        // Place it under the bucket's existing children and let settle grow the bucket.
+        const kids = childrenOf(board, bucket.id);
+        const bottom = kids.length
+          ? Math.max(...kids.map((k) => k.y + k.h)) + GAP
+          : bucket.y + HEADER + PAD;
+        item.parent = bucket.id;
+        item.x = bucket.x + PAD;
+        item.y = bottom;
+        add(item, true);
+      } else {
+        add(item);
+      }
+      setSelected(item.id);
       return item;
     },
     createBucket(x, y, w, h) {
@@ -452,7 +484,7 @@ export function createView(
       rubber.style.height = r.h + 'px';
     },
     wake,
-    fitAll() {
+    fitAll(insets) {
       const items = Object.values(board.items);
       if (!items.length) return;
       let minX = Infinity;
@@ -465,13 +497,21 @@ export function createView(
         maxX = Math.max(maxX, i.x + i.w);
         maxY = Math.max(maxY, i.y + i.h);
       }
-      const target = fitCamera(
-        { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
-        width,
-        height,
-        { top: 90, right: 40, bottom: 100, left: 40 },
-      );
-      fit = { ...target, vx: 0, vy: 0, vz: 0 };
+      flyTo({ x: minX, y: minY, w: maxX - minX, h: maxY - minY }, insets);
+    },
+    zoomTo(id, insets) {
+      const i = board.items[id];
+      if (i) flyTo({ x: i.x, y: i.y, w: i.w, h: i.h }, insets);
+    },
+    setTitle(id, title) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      const v = title.trim();
+      if (!item || !d || !v) return;
+      item.title = v;
+      d.label.textContent = v;
+      if (item.kind === 'note') item.w = noteWidth(v);
+      commit(id);
     },
     cameraChanged() {
       // Called when the owner moves the camera by hand. That cancels a Fit all in flight.
