@@ -100,7 +100,7 @@
       <div
         class="row"
         class:selected={row.id === selectedId}
-        class:bucket={row.kind === 'bucket'}
+        class:is-bucket={row.kind === 'bucket'}
         style:padding-left="{row.depth * 1.1 + 0.4}em"
         data-row={row.id}
         role="treeitem"
@@ -154,3 +154,193 @@
   </div>
   <p class="hint">Double click to zoom to an item. Hold to rename.</p>
 </aside>
+
+<style>
+  .panel {
+    position: absolute;
+    top: var(--bar-h, 65px);
+    bottom: var(--strip-h, 0px);
+    left: 0;
+    width: 320px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bar);
+    border-right: 1px solid var(--bar-border);
+    z-index: 15;
+    --tree-font: 15px;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid var(--bar-border);
+  }
+
+  .panel-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .panel-head input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--bar-border);
+    border-radius: var(--radius);
+    font: inherit;
+  }
+
+  .panel-head button {
+    min-height: 44px;
+    min-width: 44px;
+    background: var(--note);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .panel-head button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .panel input:focus-visible,
+  .panel button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .tree {
+    flex: 1;
+    overflow: auto;
+    padding: 4px 0;
+    font-size: var(--tree-font);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    min-height: 2.1em;
+    padding-right: 8px;
+  }
+
+  .row.selected {
+    background: #2a3a48;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .row:hover:not(.selected) {
+    background: #262a30;
+  }
+
+  .row-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.1em;
+    padding: 0 6px;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+  }
+
+  .row.is-bucket .row-main {
+    font-weight: 600;
+  }
+
+  .row-edit {
+    flex: 1;
+    min-width: 0;
+    height: 2em;
+    padding: 0 6px;
+    background: var(--bg);
+    color: var(--text);
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    font: inherit;
+  }
+
+  .chev,
+  .chev-space {
+    flex: none;
+    width: 1.8em;
+    height: 2.1em;
+  }
+
+  .chev {
+    display: grid;
+    place-items: center;
+    background: none;
+    border: 0;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+
+  .chev span {
+    width: 0.4em;
+    height: 0.4em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+  }
+
+  .chev.open span {
+    transform: rotate(45deg);
+  }
+
+  .empty,
+  .hint {
+    margin: 0;
+    padding: 12px;
+    color: var(--text-dim);
+  }
+
+  .hint {
+    border-top: 1px solid var(--bar-border);
+    font-size: 13px;
+  }
+
+  @media (pointer: coarse) {
+    .row,
+    .row-main,
+    .chev,
+    .chev-space {
+      min-height: max(44px, 2.1em);
+    }
+
+    .chev,
+    .chev-space {
+      min-width: 44px;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .panel {
+      top: auto;
+      right: 0;
+      width: auto;
+      height: 45%;
+      border-right: 0;
+      border-top: 1px solid var(--bar-border);
+    }
+  }
+</style>

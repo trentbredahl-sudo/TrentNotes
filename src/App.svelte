@@ -146,3 +146,145 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    background: var(--bar);
+    border-bottom: 1px solid var(--bar-border);
+    z-index: 20;
+  }
+
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .field.grow {
+    flex: 1 1 220px;
+  }
+
+  .topbar label {
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .topbar input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--bar-border);
+    border-radius: var(--radius);
+    font: inherit;
+  }
+
+  .topbar input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .topbar select {
+    min-height: 44px;
+    max-width: 220px;
+    padding: 0 8px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--bar-border);
+    border-radius: var(--radius);
+    font: inherit;
+  }
+
+  .topbar select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .topbar button,
+  .strip button {
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--note);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .topbar button:hover,
+  .strip button:hover {
+    background: #454c55;
+  }
+
+  .topbar button:focus-visible,
+  .strip button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .topbar .toggle[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--bar);
+    border-top: 1px solid var(--bar-border);
+    z-index: 10;
+  }
+
+  .strip-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .strip-title {
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .strip-path {
+    color: var(--text-dim);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 480px) {
+    .topbar label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+</style>
