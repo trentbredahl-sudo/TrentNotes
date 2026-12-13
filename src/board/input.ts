@@ -1,7 +1,7 @@
 import type { Camera, Id } from './types';
 import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from './camera';
 import { descendantsOf, moveItem, reparent } from './model';
-import { MIN_BUCKET_H, MIN_BUCKET_W } from './settle';
+import { MIN_BUCKET_H, MIN_BUCKET_W, MIN_NOTE_H, MIN_NOTE_W } from './settle';
 import { dropTargetFor, type View } from './view';
 
 const TAP_SLOP = 5;
@@ -73,7 +73,7 @@ export function attachInput(view: View): () => void {
   /** Cancel whatever one-finger gesture is running, without applying it. */
   function abandon(): void {
     cancelHold();
-    if (mode.kind === 'drag') {
+    if (mode.kind === 'drag' || mode.kind === 'resize') {
       view.setHeld(null);
       view.setDropTarget(null);
     }
@@ -148,7 +148,7 @@ export function attachInput(view: View): () => void {
       if (dist < TAP_SLOP) return;
       cancelHold();
       const item = mode.id ? view.board.items[mode.id] : null;
-      if (item && mode.part === 'handle' && item.kind === 'bucket') {
+      if (item && mode.part === 'handle') {
         view.hooks.beforeChange?.();
         mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h };
         view.setSelected(item.id);
@@ -187,8 +187,11 @@ export function attachInput(view: View): () => void {
     } else if (mode.kind === 'resize') {
       const item = view.board.items[mode.id];
       if (!item) return;
-      item.w = Math.max(MIN_BUCKET_W, mode.w + (p.x - mode.startX) / view.camera.zoom);
-      item.h = Math.max(MIN_BUCKET_H, mode.h + (p.y - mode.startY) / view.camera.zoom);
+      const minW = item.kind === 'bucket' ? MIN_BUCKET_W : MIN_NOTE_W;
+      const minH = item.kind === 'bucket' ? MIN_BUCKET_H : MIN_NOTE_H;
+      item.w = Math.max(minW, mode.w + (p.x - mode.startX) / view.camera.zoom);
+      item.h = Math.max(minH, mode.h + (p.y - mode.startY) / view.camera.zoom);
+      if (item.kind === 'note') item.sized = true;
       view.wake(item.id);
     }
   }
@@ -205,7 +208,7 @@ export function attachInput(view: View): () => void {
       view.setSelected(id);
       const now = performance.now();
       const item = id ? view.board.items[id] : null;
-      const isTarget = Boolean(item && (item.kind === 'note' || mode.part === 'title'));
+      const isTarget = Boolean(item && mode.part !== 'handle' && (item.kind === 'note' || mode.part === 'title'));
       if (isTarget && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
         lastTap = { id: null, time: 0 };
         if (item.kind === 'note') view.hooks.openNote?.(item.id);

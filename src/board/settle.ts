@@ -6,6 +6,8 @@ export const PAD = 14;
 export const HEADER = 28;
 export const MIN_BUCKET_W = 126;
 export const MIN_BUCKET_H = 84;
+export const MIN_NOTE_W = 56;
+export const MIN_NOTE_H = 28;
 
 const EPS = 0.001;
 

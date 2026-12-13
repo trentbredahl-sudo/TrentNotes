@@ -138,6 +138,12 @@ body {
 
 .board .note .handle {
   display: none;
+  border-bottom-right-radius: var(--radius);
+}
+
+.board .note.selected .handle {
+  display: block;
+  border-color: var(--accent);
 }
 
 .board .note.selected,
@@ -200,8 +206,8 @@ body {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 28px;
-  height: 28px;
+  width: min(calc(var(--hair) * 36), 50%);
+  height: min(calc(var(--hair) * 36), 50%);
   cursor: nwse-resize;
   border-right: calc(var(--hair) * 3) solid var(--note-border);
   border-bottom: calc(var(--hair) * 3) solid var(--note-border);

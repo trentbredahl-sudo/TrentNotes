@@ -48,7 +48,15 @@
   let barHeight = $state(64);
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let openNoteId = $state<string | null>(null);
-  let menu = $state<{ id: string; kind: 'note' | 'bucket'; title: string; path: string; x: number; y: number } | null>(null);
+  let menu = $state<{
+    id: string;
+    kind: 'note' | 'bucket';
+    sized: boolean;
+    title: string;
+    path: string;
+    x: number;
+    y: number;
+  } | null>(null);
   let notice = $state<string | null>(null);
   let deleteToast = $state<string | null>(null);
   let deleteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -352,6 +360,7 @@
     menu = {
       id: item.id,
       kind: item.kind,
+      sized: Boolean(item.sized),
       title: item.title,
       path: path.length ? path.join(' > ') : 'Top level',
       x,
@@ -441,6 +450,13 @@
             const id = m.id;
             closeMenu(false);
             openNote(id);
+          }
+        : undefined}
+      onFitToText={m.kind === 'note' && m.sized
+        ? () => {
+            const id = m.id;
+            closeMenu(true);
+            view?.fitToText(id);
           }
         : undefined}
       onRename={() => {

@@ -216,7 +216,7 @@ export function createView(
         d.el.style.setProperty('--depth', String(Math.min(depth, 5)));
         d.el.style.zIndex = String(10 + depth * 10 + (id === heldId ? 5 : 0));
       } else {
-        d.el.style.zIndex = id === heldId ? '1000' : '500';
+        d.el.style.zIndex = id === heldId ? '1000' : id === selectedId ? '600' : '500';
       }
     }
   }
@@ -340,9 +340,26 @@ export function createView(
   }
 
   function setSelected(id: Id | null): void {
-    if (selectedId && selectedId !== id) drawn.get(selectedId)?.el.classList.remove('selected');
+    const prev = selectedId;
+    if (prev && prev !== id) {
+      const pd = drawn.get(prev);
+      if (pd) {
+        pd.el.classList.remove('selected');
+        if (board.items[prev]?.kind === 'note') {
+          pd.el.style.zIndex = prev === heldId ? '1000' : '500';
+        }
+      }
+    }
     selectedId = id;
-    if (id) drawn.get(id)?.el.classList.add('selected');
+    if (id) {
+      const nd = drawn.get(id);
+      if (nd) {
+        nd.el.classList.add('selected');
+        if (board.items[id]?.kind === 'note') {
+          nd.el.style.zIndex = id === heldId ? '1000' : '600';
+        }
+      }
+    }
     emit();
   }
 
