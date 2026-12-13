@@ -1,9 +1,11 @@
 export type Id = string;
 
-export interface Line {
-  text: string;
-  check: boolean; // the line has a checkbox
-  done: boolean; // the checkbox is ticked; the text shows struck through
+export interface Face {
+  shape: 'rect' | 'round';
+  halign: 'left' | 'center' | 'right';
+  valign: 'top' | 'middle' | 'bottom';
+  size: number; // font size in world px, 10 to 48
+  wrap: 'clip' | 'wrap';
 }
 
 export interface Col {
@@ -17,18 +19,16 @@ export type Block =
   | { id: Id; type: 'select'; text: string; list: Id; value: string }
   | { id: Id; type: 'table'; cols: Col[]; rows: string[][] };
 
-export interface Face {
-  shape: 'rect' | 'round';
-  halign: 'left' | 'center' | 'right';
-  valign: 'top' | 'middle' | 'bottom';
-  size: number; // font size in world px, 10 to 48
-  wrap: 'clip' | 'wrap';
-}
-
 export interface Link {
   id: Id;
   a: Id;
   b: Id;
+}
+
+export interface OptionList {
+  id: Id;
+  name: string;
+  options: string[];
 }
 
 export interface Item {
@@ -43,7 +43,7 @@ export interface Item {
   mode?: 'portal' | 'pad'; // notes only; missing means portal
   face?: Partial<Face>; // notes only; missing fields use the default
   sized?: boolean; // notes only; true once resized by hand
-  body?: Line[]; // notes only
+  doc?: Block[]; // notes only; shown for portals
 }
 
 export interface TrashEntry {
@@ -52,10 +52,11 @@ export interface TrashEntry {
 }
 
 export interface Board {
-  version: 2;
+  version: 3;
   items: Record<Id, Item>;
   trash: TrashEntry[]; // newest first
   links: Link[];
+  lists: OptionList[];
 }
 
 // screen = world * zoom + (x, y)

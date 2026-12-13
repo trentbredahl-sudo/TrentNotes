@@ -4,12 +4,13 @@ import { createHistory } from '../src/board/history';
 
 function boardWith(title: string): Board {
   return {
-    version: 2,
+    version: 3,
     items: {
       n1: { id: 'n1', kind: 'note', title, parent: null, x: 0, y: 0, w: 100, h: 36 },
     },
     trash: [],
     links: [],
+    lists: [],
   };
 }
 

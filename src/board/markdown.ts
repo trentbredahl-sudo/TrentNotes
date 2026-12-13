@@ -16,13 +16,15 @@ function renderNotes(notes: Item[], out: string[]): void {
       for (let i = 1; i < lines.length; i++) {
         out.push(`  ${lines[i]}`);
       }
-    } else if (n.body) {
-      for (const line of n.body) {
-        const t = line.text.trim();
-        if (!t) continue;
-        if (line.check) {
-          out.push(line.done ? `  - [x] ~~${t}~~` : `  - [ ] ${t}`);
-        } else {
+    } else if (n.doc) {
+      for (const b of n.doc) {
+        if (b.type === 'check') {
+          const t = b.text.trim();
+          if (!t) continue;
+          out.push(b.done ? `  - [x] ~~${t}~~` : `  - [ ] ${t}`);
+        } else if ('text' in b) {
+          const t = b.text.trim();
+          if (!t) continue;
           out.push(`  - ${t}`);
         }
       }

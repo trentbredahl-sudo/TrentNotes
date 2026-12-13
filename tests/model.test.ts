@@ -25,7 +25,7 @@ function mk(
 }
 
 function board(...items: Item[]): Board {
-  const b: Board = { version: 2, items: {}, trash: [], links: [] };
+  const b: Board = { version: 3, items: {}, trash: [], links: [], lists: [] };
   for (const i of items) b.items[i.id] = i;
   return b;
 }

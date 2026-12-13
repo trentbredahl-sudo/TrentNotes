@@ -1,4 +1,4 @@
-import type { Board, Camera, Face, Id, Item, Line, Link } from './types';
+import type { Block, Board, Camera, Face, Id, Item, Link } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
@@ -83,7 +83,7 @@ export interface View {
   /** Springs the camera so one item fills the view. */
   zoomTo(id: Id, insets?: Insets): void;
   setTitle(id: Id, title: string, tag?: string): void;
-  setBody(id: Id, body: Line[], tag?: string): void;
+  setDoc(id: Id, doc: Block[], tag?: string): void;
   setFace(id: Id, patch: Partial<Face>, tag?: string): void;
   fitToText(id: Id): void;
   focusItem(id: Id): void;
@@ -1020,13 +1020,12 @@ export function createView(
       if (item.kind === 'note' && !item.sized) item.w = noteWidth(v, faceOf(item).size);
       commit(id);
     },
-    setBody(id, body, tag) {
+    setDoc(id, doc, tag) {
       const item = board.items[id];
-      const d = drawn.get(id);
-      if (!item || !d || item.kind !== 'note') return;
+      if (!item || item.kind !== 'note') return;
       hooks.beforeChange?.(tag);
-      item.body = body.map((l) => ({ text: l.text, check: l.check, done: l.done }));
-      commit(id);
+      item.doc = JSON.parse(JSON.stringify(doc));
+      emit();
     },
     setFace(id, patch, tag) {
       const item = board.items[id];
@@ -1061,6 +1060,7 @@ export function createView(
       board.items = cloned.items;
       board.trash = cloned.trash;
       board.links = cloned.links;
+      board.lists = cloned.lists;
 
       for (const [id, d] of [...drawn.entries()]) {
         if (!board.items[id]) {

@@ -5,7 +5,7 @@ import { boardToMarkdown } from '../src/board/markdown';
 describe('markdown', () => {
   it('produces the exact expected format, includes empty buckets, and excludes trash', () => {
     const board: Board = {
-      version: 2,
+      version: 3,
       items: {
         n0: { id: 'n0', kind: 'note', title: 'Loose note', parent: null, x: 0, y: 0, w: 100, h: 36 },
         b1: { id: 'b1', kind: 'bucket', title: 'To-Do', parent: null, x: 0, y: 0, w: 200, h: 150 },
@@ -20,11 +20,11 @@ describe('markdown', () => {
           y: 0,
           w: 150,
           h: 36,
-          body: [
-            { text: 'Order the cable', check: true, done: true },
-            { text: 'Test the deck', check: true, done: false },
-            { text: '   ', check: false, done: false },
-            { text: 'A plain line of text', check: false, done: false },
+          doc: [
+            { id: 'b1', type: 'check', text: 'Order the cable', done: true },
+            { id: 'b2', type: 'check', text: 'Test the deck', done: false },
+            { id: 'b3', type: 'text', text: '   ' },
+            { id: 'b4', type: 'text', text: 'A plain line of text' },
           ],
         },
       },
@@ -35,6 +35,7 @@ describe('markdown', () => {
         },
       ],
       links: [],
+      lists: [],
     };
 
     const expected = [
@@ -60,7 +61,7 @@ describe('markdown', () => {
 
   it('exports multi-line pads as indented plain lines and exports live links with paths sorted by name', () => {
     const board: Board = {
-      version: 2,
+      version: 3,
       items: {
         top1: { id: 'top1', kind: 'note', title: 'Alpha', parent: null, x: 0, y: 0, w: 98, h: 42 },
         pad1: {
@@ -74,7 +75,7 @@ describe('markdown', () => {
           w: 196,
           h: 112,
           sized: true,
-          body: [{ text: 'Hidden portal body', check: false, done: false }],
+          doc: [{ id: 'h1', type: 'text', text: 'Hidden portal body' }],
         },
         b1: { id: 'b1', kind: 'bucket', title: 'To-Do', parent: null, x: 0, y: 0, w: 200, h: 150 },
         b2: { id: 'b2', kind: 'bucket', title: 'Wednesday', parent: 'b1', x: 0, y: 0, w: 200, h: 150 },
@@ -93,6 +94,7 @@ describe('markdown', () => {
         { id: 'l2', a: 'top1', b: 'pad1' },
         { id: 'l3', a: 'top1', b: 'dead' },
       ],
+      lists: [],
     };
 
     const expected = [

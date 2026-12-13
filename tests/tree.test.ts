@@ -15,7 +15,7 @@ function sample(): Board {
     mk('t', 'note', 'w', 'Fix tap'),
     mk('n', 'note', 'b', 'Call Sam'),
   ];
-  const board: Board = { version: 2, items: {}, trash: [], links: [] };
+  const board: Board = { version: 3, items: {}, trash: [], links: [], lists: [] };
   for (const i of items) board.items[i.id] = i;
   return board;
 }
@@ -50,7 +50,7 @@ describe('tree', () => {
   it('uses labelOf for multi-line pad rows and filtering', () => {
     const pad = mk('p1', 'note', null, '\n  Shopping list  \nMilk and bread');
     pad.mode = 'pad';
-    const b: Board = { version: 2, items: { p1: pad }, trash: [], links: [] };
+    const b: Board = { version: 3, items: { p1: pad }, trash: [], links: [], lists: [] };
     const rows = buildRows(b, new Set(), '');
     expect(rows[0].title).toBe('Shopping list');
     expect(rows[0].mode).toBe('pad');

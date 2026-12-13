@@ -1,4 +1,5 @@
 import type { Board, Item, Link } from './types';
+import { starterLists } from './lists';
 
 /** Builds a 300-note, 30-bucket stress board nested 4 deep (~20,000 units wide). */
 export function stressBoard(): Board {
@@ -107,5 +108,5 @@ export function stressBoard(): Board {
     links.push({ id: `sl${bIdx * 2 + 1}`, a: `sn${bIdx + 30}`, b: `sn${bIdx + 60}` });
   }
 
-  return { version: 2, items, trash: [], links };
+  return { version: 3, items, trash: [], links, lists: starterLists() };
 }

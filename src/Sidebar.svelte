@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Row } from './board/tree';
-  import type { Line } from './board/types';
   import {
     applyPrefix,
     backspaceEmpty,
@@ -9,6 +8,7 @@
     insertLineAfter,
     toggleCheck,
     toggleDone,
+    type Line,
   } from './board/lines';
 
   export interface TrashView {

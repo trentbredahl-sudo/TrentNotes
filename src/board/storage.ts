@@ -1,4 +1,5 @@
-import type { Board, Camera, Face, Id, Item, Line, Link, TrashEntry } from './types';
+import type { Block, Board, Camera, Col, Face, Id, Item, Link, OptionList, TrashEntry } from './types';
+import { starterLists } from './lists';
 import { seedBoard } from './seed';
 
 export const BOARD_KEY = 'tna.board.v1';
@@ -6,24 +7,82 @@ export const CAMERA_KEY = 'tna.camera';
 export const UI_KEY = 'tna.ui';
 
 export function emptyBoard(): Board {
-  return { version: 2, items: {}, trash: [], links: [] };
+  return { version: 3, items: {}, trash: [], links: [], lists: starterLists() };
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function validateLines(raw: unknown): Line[] | null {
-  if (!Array.isArray(raw)) return null;
-  const out: Line[] = [];
-  for (const entry of raw) {
-    if (!isObj(entry)) return null;
+function migrateBody(raw: unknown): Block[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: Block[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const entry = raw[i];
+    if (!isObj(entry)) continue;
     if (typeof entry.text !== 'string' || typeof entry.check !== 'boolean' || typeof entry.done !== 'boolean') {
-      return null;
+      continue;
     }
-    out.push({ text: entry.text, check: entry.check, done: entry.done });
+    const id = `m${i}`;
+    if (entry.check) {
+      out.push({ id, type: 'check', text: entry.text, done: entry.done });
+    } else {
+      out.push({ id, type: 'text', text: entry.text });
+    }
   }
-  return out;
+  return out.length > 0 ? out : undefined;
+}
+
+function sanitizeDoc(raw: unknown): Block[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: Block[] = [];
+  const usedIds = new Set<string>();
+  let fallbackCounter = 0;
+  for (const entry of raw) {
+    if (!isObj(entry)) continue;
+    if (typeof entry.id !== 'string' || !entry.id) continue;
+    let id = entry.id;
+    while (usedIds.has(id)) id = `${entry.id}_${++fallbackCounter}`;
+    const type = entry.type;
+    if (type === 'text' || type === 'h1' || type === 'h2' || type === 'h3' || type === 'bullet') {
+      if (typeof entry.text !== 'string') continue;
+      usedIds.add(id);
+      out.push({ id, type, text: entry.text });
+    } else if (type === 'check') {
+      if (typeof entry.text !== 'string' || typeof entry.done !== 'boolean') continue;
+      usedIds.add(id);
+      out.push({ id, type: 'check', text: entry.text, done: entry.done });
+    } else if (type === 'select') {
+      if (typeof entry.text !== 'string' || typeof entry.list !== 'string' || typeof entry.value !== 'string') {
+        continue;
+      }
+      usedIds.add(id);
+      out.push({ id, type: 'select', text: entry.text, list: entry.list, value: entry.value });
+    } else if (type === 'table') {
+      if (!Array.isArray(entry.cols) || !Array.isArray(entry.rows)) continue;
+      const cols: Col[] = [];
+      for (const c of entry.cols) {
+        if (!isObj(c) || typeof c.name !== 'string') continue;
+        const col: Col = { name: c.name };
+        if (typeof c.list === 'string' && c.list) col.list = c.list;
+        cols.push(col);
+      }
+      if (cols.length === 0) continue;
+      const rows: string[][] = [];
+      for (const r of entry.rows) {
+        if (!Array.isArray(r)) continue;
+        const row: string[] = [];
+        for (let ci = 0; ci < cols.length; ci++) {
+          row.push(typeof r[ci] === 'string' ? r[ci] : '');
+        }
+        rows.push(row);
+      }
+      if (rows.length === 0) rows.push(cols.map(() => ''));
+      usedIds.add(id);
+      out.push({ id, type: 'table', cols, rows });
+    }
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function sanitizeFace(raw: unknown): Partial<Face> | undefined {
@@ -69,19 +128,23 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
     const face = sanitizeFace(raw.face);
     if (face) item.face = face;
     if (raw.sized === true) item.sized = true;
-  }
-  if (raw.body !== undefined) {
-    const lines = validateLines(raw.body);
-    if (!lines) return null;
-    if (item.kind === 'note') item.body = lines;
+    if (raw.doc !== undefined) {
+      const doc = sanitizeDoc(raw.doc);
+      if (doc) item.doc = doc;
+    } else if (raw.body !== undefined) {
+      const migrated = migrateBody(raw.body);
+      if (migrated) item.doc = migrated;
+    }
   }
   return item;
 }
 
-/** Pure validator: checks shape, finite numbers, matching ids, and repairs bad/looping parents. */
+/** Pure validator: checks shape, finite numbers, matching ids, upgrades to v3, and repairs bad/looping parents. */
 export function validateBoard(raw: unknown): Board | null {
   if (!isObj(raw)) return null;
-  if (raw.version !== undefined && raw.version !== 1 && raw.version !== 2) return null;
+  if (raw.version !== undefined && raw.version !== 1 && raw.version !== 2 && raw.version !== 3) {
+    return null;
+  }
   if (!isObj(raw.items)) return null;
 
   const items: Record<Id, Item> = {};
@@ -152,7 +215,25 @@ export function validateBoard(raw: unknown): Board | null {
     }
   }
 
-  return { version: 2, items, trash, links };
+  let lists: OptionList[];
+  if (raw.lists === undefined) {
+    lists = starterLists();
+  } else {
+    if (!Array.isArray(raw.lists)) return null;
+    lists = [];
+    const seenListIds = new Set<string>();
+    for (const entry of raw.lists) {
+      if (!isObj(entry)) continue;
+      if (typeof entry.id !== 'string' || !entry.id || seenListIds.has(entry.id)) continue;
+      if (typeof entry.name !== 'string') continue;
+      if (!Array.isArray(entry.options)) continue;
+      const options = entry.options.filter((o): o is string => typeof o === 'string');
+      seenListIds.add(entry.id);
+      lists.push({ id: entry.id, name: entry.name, options });
+    }
+  }
+
+  return { version: 3, items, trash, links, lists };
 }
 
 export function loadBoard(): { board: Board; status: 'loaded' | 'seed' | 'corrupt' } {

@@ -124,7 +124,11 @@
       id: item.id,
       title: item.title,
       path: path.length ? path.join(' > ') : 'Top level',
-      body: item.body,
+      body: item.doc?.map((b) =>
+        b.type === 'check'
+          ? { text: b.text, check: true, done: b.done }
+          : { text: 'text' in b ? b.text : '', check: false, done: false },
+      ),
     };
   });
 
@@ -510,7 +514,16 @@
     onRedo={doRedo}
     onOpenNote={openNote}
     onCloseNote={() => (openNoteId = null)}
-    onUpdateBody={(id, body, tag) => view?.setBody(id, body, tag)}
+    onUpdateBody={(id, body, tag) =>
+      view?.setDoc(
+        id,
+        body.map((l, i) =>
+          l.check
+            ? { id: `l${i}`, type: 'check' as const, text: l.text, done: l.done }
+            : { id: `l${i}`, type: 'text' as const, text: l.text },
+        ),
+        tag,
+      )}
     onRestore={(idx) => view?.restoreTrash(idx)}
     onEmptyTrash={() => view?.emptyTrash()}
     onExportJson={exportJson}

@@ -5,7 +5,7 @@ import { emptyTrash, restoreItem, trashItem } from '../src/board/trash';
 
 function sample(): Board {
   return {
-    version: 2,
+    version: 3,
     items: {
       b1: { id: 'b1', kind: 'bucket', title: 'Box', parent: null, x: 0, y: 0, w: 200, h: 140 },
       n1: { id: 'n1', kind: 'note', title: 'One', parent: null, x: 0, y: 0, w: 98, h: 42 },
@@ -14,6 +14,7 @@ function sample(): Board {
     },
     trash: [],
     links: [],
+    lists: [],
   };
 }
 

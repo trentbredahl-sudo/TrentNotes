@@ -1,4 +1,8 @@
-import type { Line } from './types';
+export interface Line {
+  text: string;
+  check: boolean;
+  done: boolean;
+}
 
 export function ensureLines(body?: Line[]): Line[] {
   return body && body.length

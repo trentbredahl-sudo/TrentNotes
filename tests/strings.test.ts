@@ -35,7 +35,7 @@ describe('strings', () => {
 
   it('nearestNote finds inside (0), near, and ignores excluded, buckets, or out of range', () => {
     const board: Board = {
-      version: 2,
+      version: 3,
       items: {
         b1: { id: 'b1', kind: 'bucket', title: 'B', parent: null, x: 0, y: 0, w: 400, h: 300 },
         n1: { id: 'n1', kind: 'note', title: 'From', parent: null, x: 0, y: 0, w: 100, h: 40 },
@@ -43,6 +43,7 @@ describe('strings', () => {
       },
       trash: [],
       links: [],
+      lists: [],
     };
     expect(nearestNote(board, { x: 250, y: 20 }, 'n1', 30)).toEqual({ id: 'n2', dist: 0 });
     expect(nearestNote(board, { x: 185, y: 20 }, 'n1', 30)).toEqual({ id: 'n2', dist: 15 });
