@@ -26,7 +26,7 @@ export function ancestorIds(board: Board, id: Id): Id[] {
 }
 
 /** Flat list of visible tree rows. The canvas is the root, buckets are folders, notes are files. */
-export function buildRows(board: Board, expanded: Set<Id>, filter: string): Row[] {
+export function buildRows(board: Board, collapsed: Set<Id>, filter: string): Row[] {
   const q = filter.trim().toLowerCase();
   let visible: Set<Id> | null = null;
   if (q) {
@@ -45,7 +45,7 @@ export function buildRows(board: Board, expanded: Set<Id>, filter: string): Row[
       .sort(byName);
     for (const k of kids) {
       const hasChildren = childrenOf(board, k.id).some((c) => !visible || visible.has(c.id));
-      const open = hasChildren && (visible !== null || expanded.has(k.id));
+      const open = hasChildren && (visible !== null || !collapsed.has(k.id));
       rows.push({ id: k.id, depth, kind: k.kind, title: k.title, hasChildren, open });
       if (open) walk(k.id, depth + 1);
     }

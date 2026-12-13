@@ -2,29 +2,35 @@
   import type { Row } from './board/tree';
 
   interface Props {
+    open: boolean;
     rows: Row[];
     selectedId: string | null;
     fontSize: number;
     filter: string;
     panel?: HTMLElement;
+    onClose: () => void;
     onToggle: (id: string) => void;
     onSelect: (id: string) => void;
     onZoom: (id: string) => void;
     onRename: (id: string, title: string) => void;
     onFont: (delta: number) => void;
+    onMenu?: (id: string, x: number, y: number) => void;
   }
 
   let {
+    open,
     rows,
     selectedId,
     fontSize,
     filter = $bindable(''),
     panel = $bindable(),
+    onClose,
     onToggle,
     onSelect,
     onZoom,
     onRename,
     onFont,
+    onMenu,
   }: Props = $props();
 
   const HOLD_MS = 500;
@@ -41,6 +47,7 @@
   }
 
   function down(e: PointerEvent, id: string) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     heldFired = false;
     holdStart = { x: e.clientX, y: e.clientY };
     cancelHold();
@@ -70,6 +77,13 @@
     }
   }
 
+  function contextMenu(e: MouseEvent, id: string) {
+    e.preventDefault();
+    cancelHold();
+    onSelect(id);
+    onMenu?.(id, e.clientX, e.clientY);
+  }
+
   function focusSelect(node: HTMLInputElement) {
     node.focus();
     node.select();
@@ -82,9 +96,27 @@
   }
 </script>
 
-<aside class="panel" bind:this={panel} style:--tree-font="{fontSize}px" aria-label="Details">
-  <div class="panel-head">
-    <label class="panel-label" for="tree-filter">Filter</label>
+{#if open}
+  <button
+    type="button"
+    class="backdrop"
+    aria-label="Close details"
+    tabindex="-1"
+    onclick={onClose}
+  ></button>
+{/if}
+
+<aside
+  class="sidebar"
+  class:open
+  bind:this={panel}
+  style:--tree-font="{fontSize}px"
+  aria-label="Details"
+  aria-hidden={!open}
+  inert={!open}
+>
+  <div class="sidebar-head">
+    <label class="sr-only" for="tree-filter">Filter</label>
     <input
       id="tree-filter"
       type="search"
@@ -141,7 +173,7 @@
             onpointerup={cancelHold}
             onpointercancel={cancelHold}
             onpointerleave={cancelHold}
-            oncontextmenu={(e) => e.preventDefault()}
+            oncontextmenu={(e) => contextMenu(e, row.id)}
             onclick={() => click(row.id)}
           >{row.title}</button>
         {/if}
@@ -156,21 +188,40 @@
 </aside>
 
 <style>
-  .panel {
+  .backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 25;
+    cursor: default;
+  }
+
+  .sidebar {
     position: absolute;
-    top: var(--bar-h, 65px);
-    bottom: var(--strip-h, 0px);
+    top: var(--bar-h, 64px);
+    bottom: 0;
     left: 0;
-    width: 320px;
+    width: 300px;
     display: flex;
     flex-direction: column;
     background: var(--bar);
     border-right: 1px solid var(--bar-border);
-    z-index: 15;
+    z-index: 30;
     --tree-font: 15px;
+    transform: translateX(-100%);
+    transition: transform 180ms ease;
+    pointer-events: none;
   }
 
-  .panel-head {
+  .sidebar.open {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .sidebar-head {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -178,7 +229,7 @@
     border-bottom: 1px solid var(--bar-border);
   }
 
-  .panel-label {
+  .sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -186,7 +237,7 @@
     clip-path: inset(50%);
   }
 
-  .panel-head input {
+  .sidebar-head input {
     flex: 1;
     min-width: 0;
     min-height: 44px;
@@ -198,7 +249,7 @@
     font: inherit;
   }
 
-  .panel-head button {
+  .sidebar-head button {
     min-height: 44px;
     min-width: 44px;
     background: var(--note);
@@ -209,13 +260,13 @@
     cursor: pointer;
   }
 
-  .panel-head button:disabled {
+  .sidebar-head button:disabled {
     opacity: 0.4;
     cursor: default;
   }
 
-  .panel input:focus-visible,
-  .panel button:focus-visible {
+  .sidebar input:focus-visible,
+  .sidebar button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
@@ -334,13 +385,22 @@
   }
 
   @media (max-width: 700px) {
-    .panel {
-      top: auto;
-      right: 0;
-      width: auto;
-      height: 45%;
-      border-right: 0;
-      border-top: 1px solid var(--bar-border);
+    .backdrop {
+      display: block;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: min(86vw, 340px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar {
+      transition: none;
     }
   }
 </style>

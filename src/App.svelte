@@ -5,8 +5,30 @@
   import { attachInput } from './board/input';
   import { pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
-  import Details from './Details.svelte';
+  import Sidebar from './Sidebar.svelte';
 
+  const UI_KEY = 'tna.ui';
+  const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
+
+  function loadUi(): { open: boolean; fontSize: number } {
+    const fallback = { open: !isPhone(), fontSize: 15 };
+    try {
+      const raw = localStorage.getItem(UI_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return {
+        open: typeof parsed?.open === 'boolean' ? parsed.open : fallback.open,
+        fontSize:
+          typeof parsed?.fontSize === 'number' && Number.isFinite(parsed.fontSize)
+            ? Math.min(28, Math.max(12, parsed.fontSize))
+            : fallback.fontSize,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  const initialUi = loadUi();
   let boardEl: HTMLDivElement;
   let canvasEl: HTMLCanvasElement;
   let panelEl = $state<HTMLElement | undefined>();
@@ -14,18 +36,26 @@
   let draft = $state('');
   let target = $state('');
   let drawing = $state(false);
-  let panelOpen = $state(false);
-  let fontSize = $state(15);
+  let panelOpen = $state(initialUi.open);
+  let fontSize = $state(initialUi.fontSize);
   let filter = $state('');
-  let expanded = $state(new Set<string>());
+  let collapsed = $state(new Set<string>());
   let version = $state(0);
-  let barHeight = $state(65);
+  let barHeight = $state(64);
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let lastSelId: string | null = null;
 
+  $effect(() => {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: panelOpen, fontSize }));
+    } catch {
+      // Ignore storage errors for UI prefs.
+    }
+  });
+
   const rows = $derived.by(() => {
     version;
-    return view ? buildRows(view.board, expanded, filter) : [];
+    return view ? buildRows(view.board, collapsed, filter) : [];
   });
   const options = $derived.by(() => {
     version;
@@ -48,7 +78,11 @@
       // Follow the selection: the picker points at the bucket it sits in, and the tree reveals it.
       target = item.kind === 'bucket' ? item.id : (item.parent ?? '');
       const open = ancestorIds(view.board, item.id);
-      if (open.some((a) => !expanded.has(a))) expanded = new Set([...expanded, ...open]);
+      if (open.some((a) => collapsed.has(a))) {
+        const next = new Set(collapsed);
+        for (const a of open) next.delete(a);
+        collapsed = next;
+      }
       revealRow(item.id);
     }
   }
@@ -59,11 +93,8 @@
   }
 
   function insets(): Insets {
-    if (!panelOpen || !panelEl) return { left: 0, bottom: 0 };
-    const r = panelEl.getBoundingClientRect();
-    return window.matchMedia('(max-width: 700px)').matches
-      ? { left: 0, bottom: r.height }
-      : { left: r.width, bottom: 0 };
+    if (!panelOpen || !panelEl || isPhone()) return { left: 0, bottom: 0 };
+    return { left: panelEl.getBoundingClientRect().width, bottom: 0 };
   }
 
   onMount(() => {
@@ -75,8 +106,15 @@
     view.hooks.change = refresh;
     view.hooks.drawMode = (on) => (drawing = on);
     refresh();
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && panelOpen && isPhone()) {
+        panelOpen = false;
+      }
+    };
+    window.addEventListener('keydown', onWindowKey);
     const detach = attachInput(view);
     return () => {
+      window.removeEventListener('keydown', onWindowKey);
       detach();
       view?.destroy();
     };
@@ -92,10 +130,15 @@
   }
 
   function toggleRow(id: string) {
-    const next = new Set(expanded);
+    const next = new Set(collapsed);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    expanded = next;
+    collapsed = next;
+  }
+
+  function zoomFromTree(id: string) {
+    if (isPhone()) panelOpen = false;
+    view?.zoomTo(id, insets());
   }
 </script>
 
@@ -121,20 +164,20 @@
     <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
     <button type="button" class="toggle" aria-pressed={panelOpen} onclick={() => (panelOpen = !panelOpen)}>Details</button>
   </form>
-  {#if panelOpen}
-    <Details
-      {rows}
-      selectedId={sel?.id ?? null}
-      {fontSize}
-      bind:filter
-      bind:panel={panelEl}
-      onToggle={toggleRow}
-      onSelect={(id) => view?.setSelected(id)}
-      onZoom={(id) => view?.zoomTo(id, insets())}
-      onRename={(id, title) => view?.setTitle(id, title)}
-      onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
-    />
-  {/if}
+  <Sidebar
+    open={panelOpen}
+    {rows}
+    selectedId={sel?.id ?? null}
+    {fontSize}
+    bind:filter
+    bind:panel={panelEl}
+    onClose={() => (panelOpen = false)}
+    onToggle={toggleRow}
+    onSelect={(id) => view?.setSelected(id)}
+    onZoom={zoomFromTree}
+    onRename={(id, title) => view?.setTitle(id, title)}
+    onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
+  />
   {#if sel}
     <div class="strip" class:with-panel={panelOpen} role="status">
       <div class="strip-text">

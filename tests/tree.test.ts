@@ -21,18 +21,20 @@ function sample(): Board {
 }
 
 describe('tree', () => {
-  it('lists buckets first, then notes, each by name', () => {
-    expect(buildRows(sample(), new Set(), '').map((r) => r.id)).toEqual(['b', 'a', 'z']);
+  it('lists buckets first, then notes, each by name, expanded by default', () => {
+    const rows = buildRows(sample(), new Set(), '');
+    expect(rows.map((r) => r.id)).toEqual(['b', 'w', 't', 'n', 'a', 'z']);
+    expect(rows[1].depth).toBe(1);
+    expect(rows[2].depth).toBe(2);
   });
 
-  it('hides children of a collapsed bucket and shows them when open', () => {
-    const open = buildRows(sample(), new Set(['b']), '');
-    expect(open.map((r) => r.id)).toEqual(['b', 'w', 'n', 'a', 'z']);
-    expect(open[1].depth).toBe(1);
+  it('hides children of a collapsed bucket', () => {
+    const collapsed = buildRows(sample(), new Set(['b']), '');
+    expect(collapsed.map((r) => r.id)).toEqual(['b', 'a', 'z']);
   });
 
-  it('a filter shows matches with all their ancestors open', () => {
-    const rows = buildRows(sample(), new Set(), 'tap');
+  it('a filter shows matches with all their ancestors open even when collapsed', () => {
+    const rows = buildRows(sample(), new Set(['b', 'w']), 'tap');
     expect(rows.map((r) => r.id)).toEqual(['b', 'w', 't']);
     expect(rows.map((r) => r.depth)).toEqual([0, 1, 2]);
   });
