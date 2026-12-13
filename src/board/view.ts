@@ -22,8 +22,9 @@ interface Drawn {
 }
 
 export interface Insets {
-  left: number;
-  bottom: number;
+  top?: number;
+  left?: number;
+  bottom?: number;
 }
 
 export interface Hooks {
@@ -70,9 +71,10 @@ const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-export function noteWidth(title: string): number {
+export function noteWidth(title: string, el?: HTMLElement): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
-  measureCtx.font = '15px system-ui, sans-serif';
+  const style = el ? getComputedStyle(el) : getComputedStyle(document.body);
+  measureCtx.font = style.font || `${style.fontSize || '15px'} ${style.fontFamily || 'system-ui, sans-serif'}`;
   const w = measureCtx.measureText(title).width + 28;
   return Math.min(260, Math.max(72, Math.ceil(w)));
 }
@@ -339,7 +341,7 @@ export function createView(
       if (save && v) {
         item.title = v;
         d.label.textContent = v;
-        if (item.kind === 'note') item.w = noteWidth(v);
+        if (item.kind === 'note') item.w = noteWidth(v, root);
       }
       input.remove();
       renaming = false;
@@ -370,10 +372,10 @@ export function createView(
 
   function flyTo(box: { x: number; y: number; w: number; h: number }, insets?: Insets): void {
     const target = fitCamera(box, width, height, {
-      top: 90,
-      right: 40,
-      bottom: 100 + (insets?.bottom ?? 0),
-      left: 40 + (insets?.left ?? 0),
+      top: (insets?.top ?? 0) + 24,
+      right: 24,
+      bottom: (insets?.bottom ?? 0) + 24,
+      left: (insets?.left ?? 0) + 24,
     });
     fit = { ...target, vx: 0, vy: 0, vz: 0 };
   }
@@ -385,7 +387,7 @@ export function createView(
     hooks,
     drawMode: false,
     addNote(title, parentId = null) {
-      const w = noteWidth(title);
+      const w = noteWidth(title, root);
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
       const item: Item = {

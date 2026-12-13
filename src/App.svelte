@@ -97,8 +97,8 @@
   }
 
   function insets(): Insets {
-    if (!panelOpen || !panelEl || isPhone()) return { left: 0, bottom: 0 };
-    return { left: panelEl.getBoundingClientRect().width, bottom: 0 };
+    const left = panelOpen && panelEl && !isPhone() ? panelEl.getBoundingClientRect().width : 0;
+    return { top: barHeight, left, bottom: 0 };
   }
 
   onMount(() => {

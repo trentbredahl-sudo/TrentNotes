@@ -26,9 +26,12 @@ type Mode =
   | { kind: 'draw'; startX: number; startY: number; curX: number; curY: number }
   | { kind: 'pinch'; startCam: Camera; midX: number; midY: number; dist: number };
 
-const isTextTarget = (t: EventTarget | null): boolean => {
-  const tag = (t as HTMLElement | null)?.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON';
+const isUiTarget = (t: EventTarget | null): boolean => {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return true;
+  return Boolean(el.closest?.('.topbar, .sidebar, .menu, [role="menu"]'));
 };
 
 export function attachInput(view: View): () => void {
@@ -79,7 +82,7 @@ export function attachInput(view: View): () => void {
 
   function onDown(e: PointerEvent): void {
     lastPointerType = e.pointerType || 'mouse';
-    if (isTextTarget(e.target)) return;
+    if (isUiTarget(e.target)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const p = local(e);
     pointers.set(e.pointerId, p);
@@ -246,7 +249,7 @@ export function attachInput(view: View): () => void {
   }
 
   function onKey(e: KeyboardEvent): void {
-    if (isTextTarget(e.target)) return;
+    if (isUiTarget(e.target)) return;
     if (e.key === 'Escape') {
       if (view.drawMode) view.setDrawMode(false);
       if (mode.kind === 'draw') {
@@ -295,7 +298,7 @@ export function attachInput(view: View): () => void {
 
   function onFocusIn(e: FocusEvent): void {
     const id = view.itemIdAt(e.target);
-    if (id && id !== view.getSelected() && !isTextTarget(e.target)) view.setSelected(id);
+    if (id && id !== view.getSelected() && !isUiTarget(e.target)) view.setSelected(id);
   }
 
   root.addEventListener('pointerdown', onDown);
