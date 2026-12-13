@@ -113,7 +113,9 @@ export function createView(
   let height = 0;
   let dpr = 1;
   let counter = 0;
+  let wroteZoom = -1;
   const ctx = canvas.getContext('2d')!;
+  const dotColor = getComputedStyle(root).getPropertyValue('--dot').trim() || '#3a3f47';
 
   function makeEl(item: Item): Drawn {
     const el = document.createElement('div');
@@ -288,8 +290,11 @@ export function createView(
 
     if (camDirty) {
       world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
-      const color = getComputedStyle(root).getPropertyValue('--dot').trim() || '#3a3f47';
-      drawDots(ctx, camera, width, height, dpr, color, movers);
+      if (camera.zoom !== wroteZoom) {
+        wroteZoom = camera.zoom;
+        world.style.setProperty('--hair', `${1 / camera.zoom}px`);
+      }
+      drawDots(ctx, camera, width, height, dpr, dotColor, movers);
       camDirty = false;
     }
     awake = anyMoving;

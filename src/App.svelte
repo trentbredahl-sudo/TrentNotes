@@ -5,12 +5,14 @@
   import { pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
   import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY, validateBoard } from './board/storage';
+  import { stressBoard } from './board/stress';
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
 
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
+  const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
 
   function loadUi(): { open: boolean; fontSize: number } {
     const fallback = { open: !isPhone(), fontSize: 15 };
@@ -152,7 +154,7 @@
   function flushSave() {
     clearTimeout(saveTimer);
     saveTimer = undefined;
-    if (!view) return;
+    if (!view || stressMode) return;
     if (dirtyBoard) {
       dirtyBoard = false;
       if (!saveBoard(view.board)) {
@@ -166,6 +168,7 @@
   }
 
   function scheduleSave(boardChanged: boolean, cameraChanged = false) {
+    if (stressMode) return;
     if (boardChanged) dirtyBoard = true;
     if (cameraChanged) dirtyCamera = true;
     clearTimeout(saveTimer);
@@ -173,11 +176,11 @@
   }
 
   onMount(() => {
-    const loaded = loadBoard();
+    const loaded = stressMode ? { board: stressBoard(), status: 'loaded' as const } : loadBoard();
     if (loaded.status === 'corrupt') {
       notice = 'The saved board could not be read. A copy was kept. Starting with an empty board.';
     }
-    const savedCam = loadCamera();
+    const savedCam = stressMode ? null : loadCamera();
     view = createView(boardEl, canvasEl, loaded.board, savedCam ?? { x: 0, y: 0, zoom: 1 });
     if (!savedCam) {
       const { width, height } = view.size();

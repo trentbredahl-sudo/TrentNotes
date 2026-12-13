@@ -59,6 +59,7 @@ body {
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  --hair: 1px;
 }
 
 .board .note {
@@ -69,11 +70,10 @@ body {
   align-items: center;
   padding: 0 14px;
   background: var(--note);
-  border: 1px solid var(--note-border);
+  box-shadow: inset 0 0 0 var(--hair) var(--note-border);
   border-radius: var(--radius);
   color: var(--text);
   cursor: grab;
-  will-change: transform;
 }
 
 .board .note span {
@@ -84,12 +84,16 @@ body {
 
 .board .note.selected,
 .board .bucket.selected {
-  border-color: var(--accent);
+  box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent);
 }
 
 .board .note.held {
   cursor: grabbing;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 var(--hair) var(--note-border), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.board .note.selected.held {
+  box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .board .note:focus-visible {
@@ -103,18 +107,20 @@ body {
   top: 0;
   --depth: 0;
   background: hsl(215 9% calc(11% + var(--depth) * 2.4%));
-  border: 1px solid var(--note-border);
+  box-shadow: inset 0 0 0 var(--hair) var(--note-border);
   border-radius: 12px;
-  will-change: transform;
 }
 
 .board .bucket.drop-target {
-  border-color: var(--accent);
-  border-width: 2px;
+  box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent);
 }
 
 .board .bucket.held {
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 var(--hair) var(--note-border), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.board .bucket.selected.held {
+  box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .board .bucket-title {
@@ -139,8 +145,8 @@ body {
   width: 28px;
   height: 28px;
   cursor: nwse-resize;
-  border-right: 3px solid var(--note-border);
-  border-bottom: 3px solid var(--note-border);
+  border-right: calc(var(--hair) * 3) solid var(--note-border);
+  border-bottom: calc(var(--hair) * 3) solid var(--note-border);
   border-bottom-right-radius: 12px;
 }
 

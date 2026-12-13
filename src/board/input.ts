@@ -1,6 +1,6 @@
 import type { Camera, Id } from './types';
 import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from './camera';
-import { moveItem, reparent } from './model';
+import { descendantsOf, moveItem, reparent } from './model';
 import { MIN_BUCKET_H, MIN_BUCKET_W } from './settle';
 import { dropTargetFor, type View } from './view';
 
@@ -181,7 +181,8 @@ export function attachInput(view: View): () => void {
       mode.lastX = p.x;
       mode.lastY = p.y;
       // The item and everything inside it spring toward their new data positions.
-      view.wake();
+      view.wake(item.id);
+      for (const d of descendantsOf(view.board, item.id)) view.wake(d.id);
       view.setDropTarget(dropTargetFor(view.board, item.id));
     } else if (mode.kind === 'resize') {
       const item = view.board.items[mode.id];
