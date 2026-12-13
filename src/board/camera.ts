@@ -27,6 +27,30 @@ export function zoomAt(cam: Camera, sx: number, sy: number, zoom: number): Camer
   return { zoom: z, x: sx - w.x * z, y: sy - w.y * z };
 }
 
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Camera that shows `box` inside a window, leaving `margin` pixels on each side. */
+export function fitCamera(
+  box: Box,
+  width: number,
+  height: number,
+  margin: { top: number; right: number; bottom: number; left: number },
+): Camera {
+  const availW = Math.max(1, width - margin.left - margin.right);
+  const availH = Math.max(1, height - margin.top - margin.bottom);
+  const zoom = clampZoom(Math.min(availW / Math.max(1, box.w), availH / Math.max(1, box.h), 1.5));
+  return {
+    zoom,
+    x: margin.left + (availW - box.w * zoom) / 2 - box.x * zoom,
+    y: margin.top + (availH - box.h * zoom) / 2 - box.y * zoom,
+  };
+}
+
 /** Camera with `zoom` that puts world point `w` under screen point `s`. */
 export function cameraKeeping(w: Point, s: Point, zoom: number): Camera {
   const z = clampZoom(zoom);

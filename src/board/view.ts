@@ -1,7 +1,7 @@
 import type { Board, Camera, Id, Item } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
-import { drawDots } from './dots';
-import { worldToScreen } from './camera';
+import { drawDots, type Mover } from './dots';
+import { fitCamera, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, removeItem, reparent } from './model';
 import { HEADER, MIN_BUCKET_H, MIN_BUCKET_W, settle } from './settle';
 
@@ -47,12 +47,15 @@ export interface View {
   showRubber(r: { x: number; y: number; w: number; h: number } | null): void;
   /** Wake one item (or all) so the loop springs it toward its data position. */
   wake(id?: Id): void;
+  /** Springs the camera so every item is in view. */
+  fitAll(): void;
   cameraChanged(): void;
   size(): { width: number; height: number };
   destroy(): void;
 }
 
 const NOTE_H = 36;
+const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -85,6 +88,8 @@ export function createView(
   let renaming = false;
   let camDirty = true;
   let awake = true;
+  let rippling = false;
+  let fit: { x: number; y: number; zoom: number; vx: number; vy: number; vz: number } | null = null;
   let width = 0;
   let height = 0;
   let dpr = 1;
@@ -189,7 +194,7 @@ export function createView(
   let raf = 0;
   function frame(now: number): void {
     raf = requestAnimationFrame(frame);
-    if (!awake && !camDirty) {
+    if (!awake && !camDirty && !fit) {
       last = now;
       return;
     }
@@ -197,6 +202,27 @@ export function createView(
     last = now;
     let anyMoving = false;
     const snap = reduceMotion();
+    const movers: Mover[] = [];
+
+    if (fit) {
+      if (snap) {
+        camera.x = fit.x;
+        camera.y = fit.y;
+        camera.zoom = fit.zoom;
+        fit = null;
+      } else {
+        [camera.x, fit.vx] = springStep(camera.x, fit.vx, fit.x, CAMERA_SPRING, dt);
+        [camera.y, fit.vy] = springStep(camera.y, fit.vy, fit.y, CAMERA_SPRING, dt);
+        [camera.zoom, fit.vz] = springStep(camera.zoom, fit.vz, fit.zoom, CAMERA_SPRING, dt);
+        if (atRest(camera.x, fit.vx, fit.x) && atRest(camera.y, fit.vy, fit.y) && atRest(camera.zoom * 100, fit.vz * 100, fit.zoom * 100)) {
+          camera.x = fit.x;
+          camera.y = fit.y;
+          camera.zoom = fit.zoom;
+          fit = null;
+        }
+      }
+      camDirty = true;
+    }
 
     for (const [id, d] of drawn) {
       const item = board.items[id];
@@ -230,12 +256,21 @@ export function createView(
         anyMoving = true;
       }
       writeItem(item, d);
+      if (!snap) {
+        const speed = Math.hypot(d.vx, d.vy);
+        if (speed > 20) movers.push({ x: d.x + d.w / 2, y: d.y + d.h / 2, speed });
+      }
+    }
+
+    if (movers.length > 0 || rippling) {
+      camDirty = true;
+      rippling = movers.length > 0;
     }
 
     if (camDirty) {
       world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
       const color = getComputedStyle(root).getPropertyValue('--dot').trim() || '#3a3f47';
-      drawDots(ctx, camera, width, height, dpr, color);
+      drawDots(ctx, camera, width, height, dpr, color, movers);
       camDirty = false;
     }
     awake = anyMoving;
@@ -417,7 +452,30 @@ export function createView(
       rubber.style.height = r.h + 'px';
     },
     wake,
+    fitAll() {
+      const items = Object.values(board.items);
+      if (!items.length) return;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const i of items) {
+        minX = Math.min(minX, i.x);
+        minY = Math.min(minY, i.y);
+        maxX = Math.max(maxX, i.x + i.w);
+        maxY = Math.max(maxY, i.y + i.h);
+      }
+      const target = fitCamera(
+        { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
+        width,
+        height,
+        { top: 90, right: 40, bottom: 100, left: 40 },
+      );
+      fit = { ...target, vx: 0, vy: 0, vz: 0 };
+    },
     cameraChanged() {
+      // Called when the owner moves the camera by hand. That cancels a Fit all in flight.
+      fit = null;
       camDirty = true;
     },
     size: () => ({ width, height }),

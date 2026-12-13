@@ -64,6 +64,7 @@
     <label for="new-note">New note</label>
     <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
     <button type="button" class="toggle" aria-pressed={drawing} onclick={toggleDraw}>Draw bucket</button>
+    <button type="button" onclick={() => view?.fitAll()}>Fit all</button>
   </form>
   {#if sel}
     <div class="strip" role="status">

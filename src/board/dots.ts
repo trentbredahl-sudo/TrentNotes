@@ -2,11 +2,41 @@ import type { Camera } from './types';
 
 export const DOT_SPACING = 28;
 const MIN_SCREEN_SPACING = 14;
+const RIPPLE_RADIUS = 160;
+const RIPPLE_MAX_PX = 3;
+
+export interface Mover {
+  x: number; // world centre
+  y: number;
+  speed: number; // world units per second
+}
 
 export function dotSpacing(zoom: number): number {
   let s = DOT_SPACING;
   while (s * zoom < MIN_SCREEN_SPACING) s *= 2;
   return s;
+}
+
+/** Screen-pixel shift for a dot at world (wx, wy), pushed away from moving items. At most 3px. */
+export function rippleOffset(wx: number, wy: number, movers: Mover[]): { dx: number; dy: number } {
+  let dx = 0;
+  let dy = 0;
+  for (const m of movers) {
+    const ex = wx - m.x;
+    const ey = wy - m.y;
+    const d = Math.hypot(ex, ey);
+    if (d >= RIPPLE_RADIUS || d === 0) continue;
+    const f = 1 - d / RIPPLE_RADIUS;
+    const amount = RIPPLE_MAX_PX * f * f * Math.min(m.speed / 1500, 1);
+    dx += (ex / d) * amount;
+    dy += (ey / d) * amount;
+  }
+  const mag = Math.hypot(dx, dy);
+  if (mag > RIPPLE_MAX_PX) {
+    dx = (dx / mag) * RIPPLE_MAX_PX;
+    dy = (dy / mag) * RIPPLE_MAX_PX;
+  }
+  return { dx, dy };
 }
 
 export function drawDots(
@@ -16,6 +46,7 @@ export function drawDots(
   height: number,
   dpr: number,
   color: string,
+  movers: Mover[] = [],
 ): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -29,9 +60,15 @@ export function drawDots(
   for (let wx = x0; wx <= x1; wx += s) {
     const sx = wx * cam.zoom + cam.x;
     for (let wy = y0; wy <= y1; wy += s) {
-      const sy = wy * cam.zoom + cam.y;
-      ctx.moveTo(sx + 1.2, sy);
-      ctx.arc(sx, sy, 1.2, 0, Math.PI * 2);
+      let px = sx;
+      let py = wy * cam.zoom + cam.y;
+      if (movers.length) {
+        const o = rippleOffset(wx, wy, movers);
+        px += o.dx;
+        py += o.dy;
+      }
+      ctx.moveTo(px + 1.2, py);
+      ctx.arc(px, py, 1.2, 0, Math.PI * 2);
     }
   }
   ctx.fill();
