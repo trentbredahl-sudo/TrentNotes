@@ -1,11 +1,11 @@
 import type { Board, Id, Item } from './types';
 import { childrenOf, depthOf, moveItem } from './model';
 
-export const GAP = 12;
-export const PAD = 16;
-export const HEADER = 32;
-export const MIN_BUCKET_W = 120;
-export const MIN_BUCKET_H = 80;
+export const GAP = 14;
+export const PAD = 14;
+export const HEADER = 28;
+export const MIN_BUCKET_W = 126;
+export const MIN_BUCKET_H = 84;
 
 const EPS = 0.001;
 

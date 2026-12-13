@@ -8,7 +8,7 @@ const TAP_SLOP = 5;
 const HOLD_SLOP = 8;
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 350;
-const KEY_STEP = 16;
+const KEY_STEP = 14;
 
 interface Ptr {
   x: number;

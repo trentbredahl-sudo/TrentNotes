@@ -76,7 +76,7 @@ export interface View {
   destroy(): void;
 }
 
-const NOTE_H = 36;
+const NOTE_H = 42;
 const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -90,7 +90,7 @@ export function noteWidth(title: string, el?: HTMLElement, body?: Line[]): numbe
   if (c) {
     w += measureCtx.measureText(`${c.done}/${c.total}`).width + 10;
   }
-  return Math.min(280, Math.max(72, Math.ceil(w)));
+  return Math.min(280, Math.max(70, Math.ceil(w / 14) * 14));
 }
 
 export function createView(
