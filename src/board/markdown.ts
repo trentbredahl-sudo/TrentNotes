@@ -1,5 +1,6 @@
 import type { Board, Id, Item } from './types';
-import { childrenOf, labelOf } from './model';
+import { childrenOf, labelOf, pathOf } from './model';
+import { liveLinks } from './links';
 
 const byName = (a: Item, b: Item) =>
   labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
@@ -7,7 +8,15 @@ const byName = (a: Item, b: Item) =>
 function renderNotes(notes: Item[], out: string[]): void {
   for (const n of notes) {
     out.push(`- ${labelOf(n)}`);
-    if (n.body) {
+    if (n.mode === 'pad') {
+      const lines = n.title
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      for (let i = 1; i < lines.length; i++) {
+        out.push(`  ${lines[i]}`);
+      }
+    } else if (n.body) {
       for (const line of n.body) {
         const t = line.text.trim();
         if (!t) continue;
@@ -19,6 +28,13 @@ function renderNotes(notes: Item[], out: string[]): void {
       }
     }
   }
+}
+
+function noteRef(board: Board, id: Id): string {
+  const item = board.items[id];
+  const label = item ? labelOf(item) : 'Untitled';
+  const path = pathOf(board, id);
+  return path.length ? `${path.join(' > ')} > ${label}` : label;
 }
 
 /** One-way Markdown export of the board (excludes recycle bin). */
@@ -48,6 +64,17 @@ export function boardToMarkdown(board: Board): string {
     }
   };
   walkBuckets(null, []);
+
+  const links = liveLinks(board);
+  if (links.length) {
+    const linkLines = links
+      .map((l) => `${noteRef(board, l.a)} <-> ${noteRef(board, l.b)}`)
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    out.push('', '## Links');
+    for (const line of linkLines) {
+      out.push(`- ${line}`);
+    }
+  }
 
   return out.join('\n') + '\n';
 }

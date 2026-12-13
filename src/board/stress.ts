@@ -1,4 +1,4 @@
-import type { Board, Item } from './types';
+import type { Board, Item, Link } from './types';
 
 /** Builds a 300-note, 30-bucket stress board nested 4 deep (~20,000 units wide). */
 export function stressBoard(): Board {
@@ -66,25 +66,30 @@ export function stressBoard(): Board {
     );
   }
 
-  // 300 notes: 10 per bucket (including round and resized bubbles)
+  // 300 notes: 10 per bucket (a third pads, plus square and resized bubbles)
   for (let i = 0; i < 300; i++) {
     const b = buckets[i % buckets.length];
     const idx = Math.floor(i / buckets.length);
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const id = `sn${i}`;
+    const isPad = i % 3 === 0;
     const isSquare = i % 10 === 0;
-    const isResized = !isSquare && i % 15 === 3;
+    const isResized = !isPad && !isSquare && i % 15 === 4;
     const note: Item = {
       id,
       kind: 'note',
-      title: `Stress note ${i + 1}`,
+      title: isPad ? `Stress pad ${i + 1}\nSecond line` : `Stress note ${i + 1}`,
       parent: b.id,
       x: b.x + 42 + col * 224,
       y: b.y + 56 + row * 112,
-      w: isSquare ? 154 : isResized ? 196 : 168,
-      h: isSquare ? 98 : isResized ? 70 : 42,
+      w: isPad ? 196 : isSquare ? 154 : isResized ? 196 : 168,
+      h: isPad ? 98 : isSquare ? 98 : isResized ? 70 : 42,
     };
+    if (isPad) {
+      note.mode = 'pad';
+      note.sized = true;
+    }
     if (isSquare) {
       note.sized = true;
       note.face = { shape: 'rect', halign: 'center', valign: 'middle', wrap: 'wrap' };
@@ -95,5 +100,12 @@ export function stressBoard(): Board {
     items[id] = note;
   }
 
-  return { version: 2, items, trash: [], links: [] };
+  // 60 links between neighbouring notes (2 per bucket across 30 buckets)
+  const links: Link[] = [];
+  for (let bIdx = 0; bIdx < buckets.length; bIdx++) {
+    links.push({ id: `sl${bIdx * 2}`, a: `sn${bIdx}`, b: `sn${bIdx + 30}` });
+    links.push({ id: `sl${bIdx * 2 + 1}`, a: `sn${bIdx + 30}`, b: `sn${bIdx + 60}` });
+  }
+
+  return { version: 2, items, trash: [], links };
 }
