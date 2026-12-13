@@ -29,6 +29,8 @@ export interface Insets {
 export interface Hooks {
   change?: () => void;
   drawMode?: (on: boolean) => void;
+  menu?: (id: Id, screenX: number, screenY: number) => void;
+  cameraMove?: () => void;
 }
 
 export interface View {
@@ -57,6 +59,7 @@ export interface View {
   /** Springs the camera so one item fills the view. */
   zoomTo(id: Id, insets?: Insets): void;
   setTitle(id: Id, title: string): void;
+  focusItem(id: Id): void;
   cameraChanged(): void;
   size(): { width: number; height: number };
   destroy(): void;
@@ -513,10 +516,14 @@ export function createView(
       if (item.kind === 'note') item.w = noteWidth(v);
       commit(id);
     },
+    focusItem(id) {
+      drawn.get(id)?.el.focus({ preventScroll: true });
+    },
     cameraChanged() {
       // Called when the owner moves the camera by hand. That cancels a Fit all in flight.
       fit = null;
       camDirty = true;
+      hooks.cameraMove?.();
     },
     size: () => ({ width, height }),
     destroy() {

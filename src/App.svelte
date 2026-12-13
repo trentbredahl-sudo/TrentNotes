@@ -6,6 +6,7 @@
   import { pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
   import Sidebar from './Sidebar.svelte';
+  import Menu from './Menu.svelte';
 
   const UI_KEY = 'tna.ui';
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
@@ -43,6 +44,7 @@
   let version = $state(0);
   let barHeight = $state(64);
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
+  let menu = $state<{ id: string; title: string; path: string; x: number; y: number } | null>(null);
   let lastSelId: string | null = null;
 
   $effect(() => {
@@ -69,8 +71,10 @@
     if (!view || !item) {
       sel = null;
       lastSelId = null;
+      menu = null;
       return;
     }
+    if (menu && menu.id !== item.id) menu = null;
     const path = pathOf(view.board, item.id);
     sel = { id: item.id, title: item.title, path: path.length ? path.join(' > ') : 'Top level' };
     if (item.id !== lastSelId) {
@@ -105,6 +109,8 @@
     view.cameraChanged();
     view.hooks.change = refresh;
     view.hooks.drawMode = (on) => (drawing = on);
+    view.hooks.menu = openMenu;
+    view.hooks.cameraMove = () => closeMenu(false);
     refresh();
     const onWindowKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && panelOpen && isPhone()) {
@@ -140,9 +146,29 @@
     if (isPhone()) panelOpen = false;
     view?.zoomTo(id, insets());
   }
+
+  function openMenu(id: string, x: number, y: number) {
+    if (!view) return;
+    const item = view.board.items[id];
+    if (!item) return;
+    const path = pathOf(view.board, item.id);
+    menu = {
+      id: item.id,
+      title: item.title,
+      path: path.length ? path.join(' > ') : 'Top level',
+      x,
+      y,
+    };
+  }
+
+  function closeMenu(restoreFocus = true) {
+    const id = menu?.id;
+    menu = null;
+    if (restoreFocus && id) view?.focusItem(id);
+  }
 </script>
 
-<div class="shell" style:--bar-h="{barHeight}px" style:--strip-h="{sel ? 68 : 0}px">
+<div class="shell" style:--bar-h="{barHeight}px">
   <div class="board" bind:this={boardEl}>
     <canvas class="dots" bind:this={canvasEl}></canvas>
   </div>
@@ -187,16 +213,30 @@
     onZoom={zoomFromTree}
     onRename={(id, title) => view?.setTitle(id, title)}
     onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
+    onMenu={openMenu}
   />
-  {#if sel}
-    <div class="strip" class:with-panel={panelOpen} role="status">
-      <div class="strip-text">
-        <span class="strip-title">{sel.title}</span>
-        <span class="strip-path">{sel.path}</span>
-      </div>
-      <button type="button" onclick={() => view?.startRename(sel!.id)}>Rename</button>
-      <button type="button" onclick={() => view?.removeItem(sel!.id)}>Delete</button>
-    </div>
+  {#if menu}
+    {@const m = menu}
+    <Menu
+      title={m.title}
+      path={m.path}
+      x={m.x}
+      y={m.y}
+      onClose={() => closeMenu(true)}
+      onRename={() => {
+        closeMenu(false);
+        view?.startRename(m.id);
+      }}
+      onZoom={() => {
+        closeMenu(true);
+        if (isPhone()) panelOpen = false;
+        view?.zoomTo(m.id, insets());
+      }}
+      onDelete={() => {
+        closeMenu(false);
+        view?.removeItem(m.id);
+      }}
+    />
   {/if}
 </div>
 
@@ -266,8 +306,7 @@
   }
 
   .topbar button,
-  .tools button,
-  .strip button {
+  .tools button {
     min-height: 44px;
     padding: 0 16px;
     background: var(--note);
@@ -280,14 +319,12 @@
   }
 
   .topbar button:hover,
-  .tools button:hover,
-  .strip button:hover {
+  .tools button:hover {
     background: #454c55;
   }
 
   .topbar button:focus-visible,
-  .tools button:focus-visible,
-  .strip button:focus-visible {
+  .tools button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -335,42 +372,6 @@
     flex-direction: column;
     gap: 8px;
     z-index: 15;
-  }
-
-  .strip {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    background: var(--bar);
-    border-top: 1px solid var(--bar-border);
-    z-index: 10;
-  }
-
-  .strip-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .strip-title {
-    font-weight: 600;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .strip-path {
-    color: var(--text-dim);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   @media (max-width: 700px) {

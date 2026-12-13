@@ -1,10 +1,12 @@
 import type { Camera, Id } from './types';
-import { cameraKeeping, clampZoom, screenToWorld, zoomAt } from './camera';
+import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from './camera';
 import { moveItem, reparent } from './model';
 import { MIN_BUCKET_H, MIN_BUCKET_W } from './settle';
 import { dropTargetFor, type View } from './view';
 
 const TAP_SLOP = 5;
+const HOLD_SLOP = 8;
+const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 350;
 const KEY_STEP = 16;
 
@@ -34,6 +36,13 @@ export function attachInput(view: View): () => void {
   const pointers = new Map<number, Ptr>();
   let mode: Mode = { kind: 'none' };
   let lastTap = { id: null as Id | null, time: 0 };
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastPointerType = 'mouse';
+
+  function cancelHold(): void {
+    clearTimeout(holdTimer);
+    holdTimer = undefined;
+  }
 
   const local = (e: PointerEvent): Ptr => {
     const r = root.getBoundingClientRect();
@@ -60,6 +69,7 @@ export function attachInput(view: View): () => void {
 
   /** Cancel whatever one-finger gesture is running, without applying it. */
   function abandon(): void {
+    cancelHold();
     if (mode.kind === 'drag') {
       view.setHeld(null);
       view.setDropTarget(null);
@@ -68,6 +78,7 @@ export function attachInput(view: View): () => void {
   }
 
   function onDown(e: PointerEvent): void {
+    lastPointerType = e.pointerType || 'mouse';
     if (isTextTarget(e.target)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const p = local(e);
@@ -87,6 +98,17 @@ export function attachInput(view: View): () => void {
     const raw = view.partAt(e.target);
     const part: Part = raw === 'title' || raw === 'handle' ? raw : null;
     mode = { kind: 'press', id, part, startX: p.x, startY: p.y };
+    if (id && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+      cancelHold();
+      const cx = e.clientX;
+      const cy = e.clientY;
+      holdTimer = setTimeout(() => {
+        holdTimer = undefined;
+        mode = { kind: 'none' };
+        view.setSelected(id);
+        view.hooks.menu?.(id, cx, cy);
+      }, HOLD_MS);
+    }
   }
 
   function onMove(e: PointerEvent): void {
@@ -118,7 +140,10 @@ export function attachInput(view: View): () => void {
     }
 
     if (mode.kind === 'press') {
-      if (Math.hypot(p.x - mode.startX, p.y - mode.startY) < TAP_SLOP) return;
+      const dist = Math.hypot(p.x - mode.startX, p.y - mode.startY);
+      if (dist > HOLD_SLOP) cancelHold();
+      if (dist < TAP_SLOP) return;
+      cancelHold();
       const item = mode.id ? view.board.items[mode.id] : null;
       if (item && mode.part === 'handle' && item.kind === 'bucket') {
         mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h };
@@ -163,6 +188,7 @@ export function attachInput(view: View): () => void {
   }
 
   function onUp(e: PointerEvent): void {
+    cancelHold();
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
@@ -249,7 +275,22 @@ export function attachInput(view: View): () => void {
     } else if (e.key === 'Delete') {
       e.preventDefault();
       view.removeItem(id);
+    } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      const s = worldToScreen(view.camera, item.x + item.w / 2, item.y + item.h / 2);
+      const r = root.getBoundingClientRect();
+      view.hooks.menu?.(id, r.left + s.x, r.top + s.y);
     }
+  }
+
+  function onContextMenu(e: MouseEvent): void {
+    e.preventDefault();
+    const pt = (e as PointerEvent).pointerType;
+    if (pt ? pt !== 'mouse' : lastPointerType !== 'mouse') return;
+    const id = view.itemIdAt(e.target);
+    if (!id) return;
+    view.setSelected(id);
+    view.hooks.menu?.(id, e.clientX, e.clientY);
   }
 
   function onFocusIn(e: FocusEvent): void {
@@ -262,15 +303,18 @@ export function attachInput(view: View): () => void {
   root.addEventListener('pointerup', onUp);
   root.addEventListener('pointercancel', onUp);
   root.addEventListener('wheel', onWheel, { passive: false });
+  root.addEventListener('contextmenu', onContextMenu);
   root.addEventListener('focusin', onFocusIn);
   window.addEventListener('keydown', onKey);
 
   return () => {
+    cancelHold();
     root.removeEventListener('pointerdown', onDown);
     root.removeEventListener('pointermove', onMove);
     root.removeEventListener('pointerup', onUp);
     root.removeEventListener('pointercancel', onUp);
     root.removeEventListener('wheel', onWheel);
+    root.removeEventListener('contextmenu', onContextMenu);
     root.removeEventListener('focusin', onFocusIn);
     window.removeEventListener('keydown', onKey);
   };
