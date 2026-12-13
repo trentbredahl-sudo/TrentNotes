@@ -1,6 +1,6 @@
 # TrentNotesApp
 
-Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. `PLAN.md`, `PLAN-2.md`, `FIX-rendering.md`, and `PLAN-3.md` (`PLAN-3A.md`, `PLAN-3B.md`, `PLAN-3C.md`) are finished and kept for reference.
+Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. Current plan: `PLAN-4.md` (index) with chunk files `PLAN-4A.md` and `PLAN-4B.md`. One chunk per fresh session. `PLAN.md`, `PLAN-2.md`, `FIX-rendering.md`, and `PLAN-3.md` (`PLAN-3A.md`, `PLAN-3B.md`, `PLAN-3C.md`) are finished and kept for reference.
 
 ## Layout
 - `src/board/` is plain TypeScript and never imports Svelte. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, and `markdown` are pure (no DOM) and unit tested.
