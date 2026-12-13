@@ -7,8 +7,12 @@
     selectedId: string | null;
     fontSize: number;
     filter: string;
+    canUndo: boolean;
+    canRedo: boolean;
     panel?: HTMLElement;
     onClose: () => void;
+    onUndo: () => void;
+    onRedo: () => void;
     onToggle: (id: string) => void;
     onSelect: (id: string) => void;
     onZoom: (id: string) => void;
@@ -23,8 +27,12 @@
     selectedId,
     fontSize,
     filter = $bindable(''),
+    canUndo,
+    canRedo,
     panel = $bindable(),
     onClose,
+    onUndo,
+    onRedo,
     onToggle,
     onSelect,
     onZoom,
@@ -115,6 +123,10 @@
   aria-hidden={!open}
   inert={!open}
 >
+  <div class="sidebar-actions">
+    <button type="button" onclick={onUndo} disabled={!canUndo}>Undo</button>
+    <button type="button" onclick={onRedo} disabled={!canRedo}>Redo</button>
+  </div>
   <div class="sidebar-head">
     <label class="sr-only" for="tree-filter">Filter</label>
     <input
@@ -219,6 +231,28 @@
   .sidebar.open {
     transform: translateX(0);
     pointer-events: auto;
+  }
+
+  .sidebar-actions {
+    display: flex;
+    gap: 6px;
+    padding: 8px 8px 0;
+  }
+
+  .sidebar-actions button {
+    flex: 1;
+    min-height: 44px;
+    background: var(--note);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sidebar-actions button:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .sidebar-head {

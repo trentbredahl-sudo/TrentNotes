@@ -29,6 +29,7 @@ export interface Insets {
 
 export interface Hooks {
   change?: () => void;
+  beforeChange?: (tag?: string) => void;
   drawMode?: (on: boolean) => void;
   menu?: (id: Id, screenX: number, screenY: number) => void;
   cameraMove?: () => void;
@@ -339,7 +340,8 @@ export function createView(
       if (done) return;
       done = true;
       const v = input.value.trim();
-      if (save && v) {
+      if (save && v && v !== item.title) {
+        hooks.beforeChange?.();
         item.title = v;
         d.label.textContent = v;
         if (item.kind === 'note') item.w = noteWidth(v, root);
@@ -388,6 +390,7 @@ export function createView(
     hooks,
     drawMode: false,
     addNote(title, parentId = null) {
+      hooks.beforeChange?.();
       const w = noteWidth(title, root);
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
@@ -419,6 +422,7 @@ export function createView(
       return item;
     },
     createBucket(x, y, w, h) {
+      hooks.beforeChange?.();
       const item: Item = {
         id: newId('b'),
         kind: 'bucket',
@@ -436,6 +440,7 @@ export function createView(
     removeItem(id) {
       const d = drawn.get(id);
       if (!d) return;
+      hooks.beforeChange?.();
       removeItem(board, id);
       d.el.remove();
       drawn.delete(id);
@@ -513,10 +518,11 @@ export function createView(
       const item = board.items[id];
       const d = drawn.get(id);
       const v = title.trim();
-      if (!item || !d || !v) return;
+      if (!item || !d || !v || v === item.title) return;
+      hooks.beforeChange?.();
       item.title = v;
       d.label.textContent = v;
-      if (item.kind === 'note') item.w = noteWidth(v);
+      if (item.kind === 'note') item.w = noteWidth(v, root);
       commit(id);
     },
     focusItem(id) {

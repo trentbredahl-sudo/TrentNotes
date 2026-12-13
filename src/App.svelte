@@ -5,6 +5,7 @@
   import { pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
   import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY } from './board/storage';
+  import { createHistory } from './board/history';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
 
@@ -45,10 +46,34 @@
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let menu = $state<{ id: string; title: string; path: string; x: number; y: number } | null>(null);
   let notice = $state<string | null>(null);
+  let canUndo = $state(false);
+  let canRedo = $state(false);
   let lastSelId: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let dirtyBoard = false;
   let dirtyCamera = false;
+  const history = createHistory();
+
+  function syncHistory() {
+    canUndo = history.canUndo();
+    canRedo = history.canRedo();
+  }
+
+  function doUndo() {
+    if (!view) return;
+    const prev = history.undo(view.board);
+    if (!prev) return;
+    view.load(prev);
+    syncHistory();
+  }
+
+  function doRedo() {
+    if (!view) return;
+    const next = history.redo(view.board);
+    if (!next) return;
+    view.load(next);
+    syncHistory();
+  }
 
   $effect(() => {
     try {
@@ -140,6 +165,11 @@
       view.camera.y = height / 2;
     }
     view.cameraChanged();
+    view.hooks.beforeChange = (tag) => {
+      if (!view) return;
+      history.push(view.board, tag);
+      syncHistory();
+    };
     view.hooks.change = () => {
       refresh();
       scheduleSave(true, false);
@@ -154,6 +184,22 @@
     const onWindowKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && panelOpen && isPhone()) {
         panelOpen = false;
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      const inText =
+        el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || Boolean(el?.isContentEditable);
+      if (inText) return;
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) doRedo();
+          else doUndo();
+        } else if (k === 'y') {
+          e.preventDefault();
+          doRedo();
+        }
       }
     };
     const onPageHide = () => flushSave();
@@ -278,9 +324,13 @@
     {rows}
     selectedId={sel?.id ?? null}
     {fontSize}
+    {canUndo}
+    {canRedo}
     bind:filter
     bind:panel={panelEl}
     onClose={() => (panelOpen = false)}
+    onUndo={doUndo}
+    onRedo={doRedo}
     onToggle={toggleRow}
     onSelect={(id) => view?.setSelected(id)}
     onZoom={zoomFromTree}

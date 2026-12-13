@@ -149,10 +149,12 @@ export function attachInput(view: View): () => void {
       cancelHold();
       const item = mode.id ? view.board.items[mode.id] : null;
       if (item && mode.part === 'handle' && item.kind === 'bucket') {
+        view.hooks.beforeChange?.();
         mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h };
         view.setSelected(item.id);
         view.setHeld(item.id);
       } else if (item && (item.kind === 'note' || mode.part === 'title')) {
+        view.hooks.beforeChange?.();
         mode = { kind: 'drag', id: item.id, lastX: mode.startX, lastY: mode.startY };
         view.setSelected(item.id);
         view.setHeld(item.id);
@@ -269,6 +271,7 @@ export function attachInput(view: View): () => void {
     };
     if (arrows[e.key]) {
       e.preventDefault();
+      view.hooks.beforeChange?.(`arrow-${id}`);
       moveItem(view.board, id, arrows[e.key][0], arrows[e.key][1]);
       reparent(view.board, id);
       view.commit(id);
