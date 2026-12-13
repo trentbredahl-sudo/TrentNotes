@@ -1,34 +1,86 @@
-import type { Board, Id, Item } from './types';
+import type { Block, Board, Id, Item } from './types';
 import { childrenOf, labelOf, pathOf } from './model';
+import { isEmptyDoc } from './doc';
 import { liveLinks } from './links';
 
 const byName = (a: Item, b: Item) =>
   labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
 
-function renderNotes(notes: Item[], out: string[]): void {
-  for (const n of notes) {
-    out.push(`- ${labelOf(n)}`);
-    if (n.mode === 'pad') {
-      const lines = n.title
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0);
-      for (let i = 1; i < lines.length; i++) {
-        out.push(`  ${lines[i]}`);
+function padLines(n: Item): string[] {
+  return n.title
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+}
+
+function isSimpleNote(n: Item): boolean {
+  if (n.mode === 'pad') return padLines(n).length <= 1;
+  return isEmptyDoc(n.doc);
+}
+
+function escapeCell(s: string): string {
+  return s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+function cleanBlankLines(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    if (line === '' && (out.length === 0 || out[out.length - 1] === '')) continue;
+    out.push(line);
+  }
+  while (out.length > 0 && out[out.length - 1] === '') out.pop();
+  return out;
+}
+
+function renderBlockLines(doc: Block[]): string[] {
+  const raw: string[] = [];
+  for (const b of doc) {
+    if (b.type === 'text') {
+      raw.push(b.text.trim() === '' ? '' : b.text);
+    } else if (b.type === 'h1') {
+      raw.push(`#### ${b.text}`);
+    } else if (b.type === 'h2') {
+      raw.push(`##### ${b.text}`);
+    } else if (b.type === 'h3') {
+      raw.push(`###### ${b.text}`);
+    } else if (b.type === 'bullet') {
+      raw.push(`- ${b.text}`);
+    } else if (b.type === 'check') {
+      raw.push(b.done ? `- [x] ~~${b.text}~~` : `- [ ] ${b.text}`);
+    } else if (b.type === 'select') {
+      const label = b.text.trim();
+      const val = b.value.trim();
+      if (label && val) raw.push(`${label}: ${val}`);
+      else if (label) raw.push(`${label}: None`);
+      else if (val) raw.push(val);
+      else raw.push('None');
+    } else if (b.type === 'table') {
+      raw.push('');
+      raw.push(`| ${b.cols.map((c) => escapeCell(c.name)).join(' | ')} |`);
+      raw.push(`| ${b.cols.map(() => '---').join(' | ')} |`);
+      for (const row of b.rows) {
+        const cells = b.cols.map((_, ci) => escapeCell(row[ci] ?? ''));
+        raw.push(`| ${cells.join(' | ')} |`);
       }
-    } else if (n.doc) {
-      for (const b of n.doc) {
-        if (b.type === 'check') {
-          const t = b.text.trim();
-          if (!t) continue;
-          out.push(b.done ? `  - [x] ~~${t}~~` : `  - [ ] ${t}`);
-        } else if ('text' in b) {
-          const t = b.text.trim();
-          if (!t) continue;
-          out.push(`  - ${t}`);
-        }
-      }
+      raw.push('');
     }
+  }
+  return cleanBlankLines(raw);
+}
+
+function renderBucketNotes(notes: Item[], out: string[]): void {
+  const sorted = [...notes].sort(byName);
+  const simple = sorted.filter(isSimpleNote);
+  const detailed = sorted.filter((n) => !isSimpleNote(n));
+
+  for (const n of simple) {
+    out.push(`- ${labelOf(n)}`);
+  }
+
+  for (const n of detailed) {
+    const body = n.mode === 'pad' ? padLines(n).slice(1) : renderBlockLines(n.doc ?? []);
+    out.push('', `### ${labelOf(n)}`);
+    for (const line of body) out.push(line);
   }
 }
 
@@ -43,12 +95,10 @@ function noteRef(board: Board, id: Id): string {
 export function boardToMarkdown(board: Board): string {
   const out: string[] = ['# Trent Notes'];
 
-  const topNotes = childrenOf(board, null)
-    .filter((i) => i.kind === 'note')
-    .sort(byName);
+  const topNotes = childrenOf(board, null).filter((i) => i.kind === 'note');
   if (topNotes.length) {
     out.push('', '## Top level');
-    renderNotes(topNotes, out);
+    renderBucketNotes(topNotes, out);
   }
 
   const walkBuckets = (parent: Id | null, prefix: string[]): void => {
@@ -58,10 +108,8 @@ export function boardToMarkdown(board: Board): string {
     for (const b of buckets) {
       const path = [...prefix, b.title];
       out.push('', `## ${path.join(' > ')}`);
-      const notes = childrenOf(board, b.id)
-        .filter((i) => i.kind === 'note')
-        .sort(byName);
-      renderNotes(notes, out);
+      const notes = childrenOf(board, b.id).filter((i) => i.kind === 'note');
+      renderBucketNotes(notes, out);
       walkBuckets(b.id, path);
     }
   };
@@ -78,5 +126,5 @@ export function boardToMarkdown(board: Board): string {
     }
   }
 
-  return out.join('\n') + '\n';
+  return cleanBlankLines(out).join('\n') + '\n';
 }
