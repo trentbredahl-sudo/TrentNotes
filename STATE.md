@@ -1,7 +1,12 @@
 # STATE
 
 ## Now
-Part B steps 1 to 4 (saving, undo/redo, recycle bin, export/import) plus the top bar Add button are done and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to try it before starting B5 to B7 (note editor, lines, and checkboxes).
+`PLAN-2.md` (Part A, Part B steps 1 to 7, plus the mobile rendering fix from `FIX-rendering.md`) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 3 for the owner to try it.
+
+## Part B, steps 5 to 7 & Rendering fix (done, verified in browser on 2026-12-13)
+- Rendering fix (`FIX-rendering.md`): removed `will-change: transform` from notes and buckets, replaced borders with zoom-scaled `--hair` inset box-shadows, cached dot color, woke only dragged item and descendants, and added `?stress=1` mode (300 notes, 30 buckets, 4 deep, saving off).
+- B5 & B6: added pure `lines.ts`, note editor view in `Sidebar.svelte` (Back to list, live title, path, Checkbox toggle, lines with Enter/Backspace/prefix conversion, Add line), Open button on note tree rows and in `Menu.svelte`, double-tap on canvas notes opens editor, and `done/total` checkbox count badge on note bubbles.
+- Verified in Chrome at 1280x800 and 375x812 with 0 console errors; `test` (41 pass), `check` (0 errors/warnings), and `build` all pass.
 
 ## Part B, steps 1 to 4 (done, verified in browser on 2026-12-13)
 - Added a compact "Add" submit button beside the New note input in the top bar (still 61px tall on one row at 375x812).

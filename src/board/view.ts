@@ -1,14 +1,16 @@
-import type { Board, Camera, Id, Item } from './types';
+import type { Board, Camera, Id, Item, Line } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { fitCamera, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
+import { checkCount } from './lines';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
   el: HTMLElement;
   label: HTMLElement;
+  badge?: HTMLElement;
   x: number;
   y: number;
   w: number;
@@ -32,6 +34,7 @@ export interface Hooks {
   change?: () => void;
   beforeChange?: (tag?: string) => void;
   deleted?: (title: string) => void;
+  openNote?: (id: Id) => void;
   drawMode?: (on: boolean) => void;
   menu?: (id: Id, screenX: number, screenY: number) => void;
   cameraMove?: () => void;
@@ -64,7 +67,8 @@ export interface View {
   fitAll(insets?: Insets): void;
   /** Springs the camera so one item fills the view. */
   zoomTo(id: Id, insets?: Insets): void;
-  setTitle(id: Id, title: string): void;
+  setTitle(id: Id, title: string, tag?: string): void;
+  setBody(id: Id, body: Line[], tag?: string): void;
   focusItem(id: Id): void;
   load(next: Board): void;
   cameraChanged(): void;
@@ -77,12 +81,16 @@ const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-export function noteWidth(title: string, el?: HTMLElement): number {
+export function noteWidth(title: string, el?: HTMLElement, body?: Line[]): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
   const style = el ? getComputedStyle(el) : getComputedStyle(document.body);
   measureCtx.font = style.font || `${style.fontSize || '15px'} ${style.fontFamily || 'system-ui, sans-serif'}`;
-  const w = measureCtx.measureText(title).width + 28;
-  return Math.min(260, Math.max(72, Math.ceil(w)));
+  let w = measureCtx.measureText(title).width + 28;
+  const c = checkCount(body);
+  if (c) {
+    w += measureCtx.measureText(`${c.done}/${c.total}`).width + 10;
+  }
+  return Math.min(280, Math.max(72, Math.ceil(w)));
 }
 
 export function createView(
@@ -117,15 +125,31 @@ export function createView(
   const ctx = canvas.getContext('2d')!;
   const dotColor = getComputedStyle(root).getPropertyValue('--dot').trim() || '#3a3f47';
 
+  function syncBadge(item: Item, badge?: HTMLElement): void {
+    if (!badge) return;
+    const c = checkCount(item.body);
+    if (c) {
+      badge.textContent = `${c.done}/${c.total}`;
+      badge.hidden = false;
+    } else {
+      badge.textContent = '';
+      badge.hidden = true;
+    }
+  }
+
   function makeEl(item: Item): Drawn {
     const el = document.createElement('div');
     el.dataset.id = item.id;
     el.tabIndex = 0;
     const label = document.createElement('span');
     label.textContent = item.title;
+    let badge: HTMLElement | undefined;
     if (item.kind === 'note') {
       el.className = 'note';
-      el.appendChild(label);
+      badge = document.createElement('span');
+      badge.className = 'note-count';
+      syncBadge(item, badge);
+      el.append(label, badge);
     } else {
       el.className = 'bucket';
       const title = document.createElement('div');
@@ -143,6 +167,7 @@ export function createView(
     return {
       el,
       label,
+      badge,
       x: item.x,
       y: item.y,
       w: item.w,
@@ -353,7 +378,7 @@ export function createView(
         hooks.beforeChange?.();
         item.title = v;
         d.label.textContent = v;
-        if (item.kind === 'note') item.w = noteWidth(v, root);
+        if (item.kind === 'note') item.w = noteWidth(v, root, item.body);
       }
       input.remove();
       renaming = false;
@@ -539,15 +564,25 @@ export function createView(
       const i = board.items[id];
       if (i) flyTo({ x: i.x, y: i.y, w: i.w, h: i.h }, insets);
     },
-    setTitle(id, title) {
+    setTitle(id, title, tag) {
       const item = board.items[id];
       const d = drawn.get(id);
       const v = title.trim();
       if (!item || !d || !v || v === item.title) return;
-      hooks.beforeChange?.();
+      hooks.beforeChange?.(tag);
       item.title = v;
       d.label.textContent = v;
-      if (item.kind === 'note') item.w = noteWidth(v, root);
+      if (item.kind === 'note') item.w = noteWidth(v, root, item.body);
+      commit(id);
+    },
+    setBody(id, body, tag) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note') return;
+      hooks.beforeChange?.(tag);
+      item.body = body.map((l) => ({ text: l.text, check: l.check, done: l.done }));
+      item.w = noteWidth(item.title, root, item.body);
+      syncBadge(item, d.badge);
       commit(id);
     },
     focusItem(id) {
@@ -571,6 +606,7 @@ export function createView(
           drawn.set(item.id, makeEl(item));
         } else {
           existing.label.textContent = item.title;
+          syncBadge(item, existing.badge);
         }
       }
       if (selectedId && !board.items[selectedId]) {

@@ -47,7 +47,8 @@
   let version = $state(0);
   let barHeight = $state(64);
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
-  let menu = $state<{ id: string; title: string; path: string; x: number; y: number } | null>(null);
+  let openNoteId = $state<string | null>(null);
+  let menu = $state<{ id: string; kind: 'note' | 'bucket'; title: string; path: string; x: number; y: number } | null>(null);
   let notice = $state<string | null>(null);
   let deleteToast = $state<string | null>(null);
   let deleteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,6 +97,26 @@
     version;
     return view ? bucketOptions(view.board) : [];
   });
+  const openNoteData = $derived.by(() => {
+    version;
+    if (!view || !openNoteId) return null;
+    const item = view.board.items[openNoteId];
+    if (!item || item.kind !== 'note') return null;
+    const path = pathOf(view.board, item.id);
+    return {
+      id: item.id,
+      title: item.title,
+      path: path.length ? path.join(' > ') : 'Top level',
+      body: item.body,
+    };
+  });
+
+  $effect(() => {
+    if (openNoteId && !openNoteData) {
+      openNoteId = null;
+    }
+  });
+
   const trashList = $derived.by(() => {
     version;
     if (!view) return [];
@@ -204,6 +225,7 @@
       refresh();
       scheduleSave(true, false);
     };
+    view.hooks.openNote = (id) => openNote(id);
     view.hooks.drawMode = (on) => (drawing = on);
     view.hooks.menu = openMenu;
     view.hooks.cameraMove = () => {
@@ -313,6 +335,15 @@
     view.load(valid);
   }
 
+  function openNote(id: string) {
+    if (!view) return;
+    const item = view.board.items[id];
+    if (!item || item.kind !== 'note') return;
+    openNoteId = id;
+    panelOpen = true;
+    view.setSelected(id);
+  }
+
   function openMenu(id: string, x: number, y: number) {
     if (!view) return;
     const item = view.board.items[id];
@@ -320,6 +351,7 @@
     const path = pathOf(view.board, item.id);
     menu = {
       id: item.id,
+      kind: item.kind,
       title: item.title,
       path: path.length ? path.join(' > ') : 'Top level',
       x,
@@ -443,6 +475,7 @@
     open={panelOpen}
     {rows}
     trash={trashList}
+    openNote={openNoteData}
     selectedId={sel?.id ?? null}
     {fontSize}
     {canUndo}
@@ -452,6 +485,9 @@
     onClose={() => (panelOpen = false)}
     onUndo={doUndo}
     onRedo={doRedo}
+    onOpenNote={openNote}
+    onCloseNote={() => (openNoteId = null)}
+    onUpdateBody={(id, body, tag) => view?.setBody(id, body, tag)}
     onRestore={(idx) => view?.restoreTrash(idx)}
     onEmptyTrash={() => view?.emptyTrash()}
     onExportJson={exportJson}
@@ -460,7 +496,7 @@
     onToggle={toggleRow}
     onSelect={(id) => view?.setSelected(id)}
     onZoom={zoomFromTree}
-    onRename={(id, title) => view?.setTitle(id, title)}
+    onRename={(id, title, tag) => view?.setTitle(id, title, tag)}
     onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
     onMenu={openMenu}
   />
@@ -472,6 +508,13 @@
       x={m.x}
       y={m.y}
       onClose={() => closeMenu(true)}
+      onOpen={m.kind === 'note'
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            openNote(id);
+          }
+        : undefined}
       onRename={() => {
         const id = m.id;
         closeMenu(false);

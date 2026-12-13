@@ -204,10 +204,12 @@ export function attachInput(view: View): () => void {
       const id = mode.id;
       view.setSelected(id);
       const now = performance.now();
-      const isTarget = id && (view.board.items[id]?.kind === 'note' || mode.part === 'title');
-      if (isTarget && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
+      const item = id ? view.board.items[id] : null;
+      const isTarget = Boolean(item && (item.kind === 'note' || mode.part === 'title'));
+      if (isTarget && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
         lastTap = { id: null, time: 0 };
-        view.startRename(id);
+        if (item.kind === 'note') view.hooks.openNote?.(item.id);
+        else view.startRename(item.id);
       } else {
         lastTap = { id, time: now };
       }

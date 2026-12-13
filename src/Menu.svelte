@@ -6,13 +6,14 @@
     path: string;
     x: number;
     y: number;
+    onOpen?: () => void;
     onRename: () => void;
     onZoom: () => void;
     onDelete: () => void;
     onClose: () => void;
   }
 
-  let { title, path, x, y, onRename, onZoom, onDelete, onClose }: Props = $props();
+  let { title, path, x, y, onOpen, onRename, onZoom, onDelete, onClose }: Props = $props();
 
   let menuEl: HTMLDivElement;
   let left = $state(0);
@@ -86,6 +87,9 @@
     <div class="menu-title">{title}</div>
     <div class="menu-path">{path}</div>
   </div>
+  {#if onOpen}
+    <button type="button" role="menuitem" onclick={onOpen}>Open</button>
+  {/if}
   <button type="button" role="menuitem" onclick={onRename}>Rename</button>
   <button type="button" role="menuitem" onclick={onZoom}>Zoom to</button>
   <button type="button" role="menuitem" class="danger" onclick={onDelete}>Delete</button>
