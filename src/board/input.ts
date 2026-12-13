@@ -2,6 +2,7 @@ import type { Camera, Id } from './types';
 import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from './camera';
 import { descendantsOf, moveItem, reparent } from './model';
 import { MIN_BUCKET_H, MIN_BUCKET_W, MIN_NOTE_H, MIN_NOTE_W } from './settle';
+import { snapMove, snapResize, snapStep, snapValue, type Box } from './snap';
 import { dropTargetFor, type View } from './view';
 
 const TAP_SLOP = 5;
@@ -21,7 +22,7 @@ type Mode =
   | { kind: 'none' }
   | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number }
   | { kind: 'pan'; lastX: number; lastY: number }
-  | { kind: 'drag'; id: Id; lastX: number; lastY: number }
+  | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number }
   | { kind: 'resize'; id: Id; startX: number; startY: number; w: number; h: number }
   | { kind: 'draw'; startX: number; startY: number; curX: number; curY: number }
   | { kind: 'pinch'; startCam: Camera; midX: number; midY: number; dist: number };
@@ -70,12 +71,48 @@ export function attachInput(view: View): () => void {
     };
   }
 
+  function visibleOthers(excludeId: Id): Box[] {
+    const { width, height } = view.size();
+    const { x: cx, y: cy, zoom } = view.camera;
+    const vLeft = -cx / zoom;
+    const vTop = -cy / zoom;
+    const vRight = (width - cx) / zoom;
+    const vBottom = (height - cy) / zoom;
+    const skip = new Set<Id>([excludeId, ...descendantsOf(view.board, excludeId).map((d) => d.id)]);
+    const out: Box[] = [];
+    for (const it of Object.values(view.board.items)) {
+      if (skip.has(it.id)) continue;
+      if (it.x + it.w < vLeft || it.x > vRight || it.y + it.h < vTop || it.y > vBottom) continue;
+      out.push(it);
+    }
+    return out;
+  }
+
+  function drawWorldRect(startX: number, startY: number, curX: number, curY: number, snapOn: boolean): Box {
+    const a = screenToWorld(view.camera, startX, startY);
+    const b = screenToWorld(view.camera, curX, curY);
+    if (snapOn) {
+      const step = snapStep(view.camera.zoom);
+      a.x = snapValue(a.x, step);
+      a.y = snapValue(a.y, step);
+      b.x = snapValue(b.x, step);
+      b.y = snapValue(b.y, step);
+    }
+    return {
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      w: Math.abs(b.x - a.x),
+      h: Math.abs(b.y - a.y),
+    };
+  }
+
   /** Cancel whatever one-finger gesture is running, without applying it. */
   function abandon(): void {
     cancelHold();
     if (mode.kind === 'drag' || mode.kind === 'resize') {
       view.setHeld(null);
       view.setDropTarget(null);
+      view.setSnapAid(null);
     }
     if (mode.kind === 'draw') view.showRubber(null);
   }
@@ -133,12 +170,10 @@ export function attachInput(view: View): () => void {
     if (mode.kind === 'draw') {
       mode.curX = p.x;
       mode.curY = p.y;
-      view.showRubber({
-        x: Math.min(mode.startX, p.x),
-        y: Math.min(mode.startY, p.y),
-        w: Math.abs(p.x - mode.startX),
-        h: Math.abs(p.y - mode.startY),
-      });
+      const box = drawWorldRect(mode.startX, mode.startY, p.x, p.y, view.snap && !e.altKey);
+      const s1 = worldToScreen(view.camera, box.x, box.y);
+      const s2 = worldToScreen(view.camera, box.x + box.w, box.y + box.h);
+      view.showRubber({ x: s1.x, y: s1.y, w: s2.x - s1.x, h: s2.y - s1.y });
       return;
     }
 
@@ -155,7 +190,7 @@ export function attachInput(view: View): () => void {
         view.setHeld(item.id);
       } else if (item && (item.kind === 'note' || mode.part === 'title')) {
         view.hooks.beforeChange?.();
-        mode = { kind: 'drag', id: item.id, lastX: mode.startX, lastY: mode.startY };
+        mode = { kind: 'drag', id: item.id, startX: mode.startX, startY: mode.startY, itemX: item.x, itemY: item.y };
         view.setSelected(item.id);
         view.setHeld(item.id);
       } else {
@@ -172,14 +207,21 @@ export function attachInput(view: View): () => void {
     } else if (mode.kind === 'drag') {
       const item = view.board.items[mode.id];
       if (!item) return;
-      moveItem(
-        view.board,
-        item.id,
-        (p.x - mode.lastX) / view.camera.zoom,
-        (p.y - mode.lastY) / view.camera.zoom,
-      );
-      mode.lastX = p.x;
-      mode.lastY = p.y;
+      const rawX = mode.itemX + (p.x - mode.startX) / view.camera.zoom;
+      const rawY = mode.itemY + (p.y - mode.startY) / view.camera.zoom;
+      let targetX = rawX;
+      let targetY = rawY;
+      if (view.snap && !e.altKey) {
+        const step = snapStep(view.camera.zoom);
+        const tol = 6 / view.camera.zoom;
+        const res = snapMove({ x: rawX, y: rawY, w: item.w, h: item.h }, visibleOthers(item.id), step, tol);
+        targetX = res.x;
+        targetY = res.y;
+        view.setSnapAid({ id: item.id, lines: res.lines });
+      } else {
+        view.setSnapAid(null);
+      }
+      moveItem(view.board, item.id, targetX - item.x, targetY - item.y);
       // The item and everything inside it spring toward their new data positions.
       view.wake(item.id);
       for (const d of descendantsOf(view.board, item.id)) view.wake(d.id);
@@ -189,8 +231,25 @@ export function attachInput(view: View): () => void {
       if (!item) return;
       const minW = item.kind === 'bucket' ? MIN_BUCKET_W : MIN_NOTE_W;
       const minH = item.kind === 'bucket' ? MIN_BUCKET_H : MIN_NOTE_H;
-      item.w = Math.max(minW, mode.w + (p.x - mode.startX) / view.camera.zoom);
-      item.h = Math.max(minH, mode.h + (p.y - mode.startY) / view.camera.zoom);
+      const rawW = mode.w + (p.x - mode.startX) / view.camera.zoom;
+      const rawH = mode.h + (p.y - mode.startY) / view.camera.zoom;
+      if (view.snap && !e.altKey) {
+        const step = snapStep(view.camera.zoom);
+        const tol = 6 / view.camera.zoom;
+        const res = snapResize({ x: item.x, y: item.y, w: rawW, h: rawH }, visibleOthers(item.id), step, tol);
+        item.w = Math.max(minW, res.right - item.x);
+        item.h = Math.max(minH, res.bottom - item.y);
+        const finalR = item.x + item.w;
+        const finalB = item.y + item.h;
+        const lines = res.lines.filter((l) =>
+          l.x1 === l.x2 ? Math.abs(l.x1 - finalR) < 0.01 : Math.abs(l.y1 - finalB) < 0.01,
+        );
+        view.setSnapAid({ id: item.id, lines });
+      } else {
+        item.w = Math.max(minW, rawW);
+        item.h = Math.max(minH, rawH);
+        view.setSnapAid(null);
+      }
       if (item.kind === 'note') item.sized = true;
       view.wake(item.id);
     }
@@ -220,6 +279,7 @@ export function attachInput(view: View): () => void {
       const id = mode.id;
       view.setHeld(null);
       view.setDropTarget(null);
+      view.setSnapAid(null);
       if (finished) {
         reparent(view.board, id);
         view.commit(id);
@@ -227,14 +287,13 @@ export function attachInput(view: View): () => void {
     } else if (mode.kind === 'resize') {
       const id = mode.id;
       view.setHeld(null);
+      view.setSnapAid(null);
       view.commit(id);
     } else if (mode.kind === 'draw') {
       view.showRubber(null);
       if (finished) {
-        const a = screenToWorld(view.camera, Math.min(mode.startX, mode.curX), Math.min(mode.startY, mode.curY));
-        const w = Math.abs(mode.curX - mode.startX) / view.camera.zoom;
-        const h = Math.abs(mode.curY - mode.startY) / view.camera.zoom;
-        const bucket = view.createBucket(a.x, a.y, w, h);
+        const box = drawWorldRect(mode.startX, mode.startY, mode.curX, mode.curY, view.snap && !e.altKey);
+        const bucket = view.createBucket(box.x, box.y, box.w, box.h);
         view.setDrawMode(false);
         view.startRename(bucket.id);
       }
@@ -270,15 +329,26 @@ export function attachInput(view: View): () => void {
     const item = id ? view.board.items[id] : null;
     if (!id || !item) return;
     const arrows: Record<string, [number, number]> = {
-      ArrowLeft: [-KEY_STEP, 0],
-      ArrowRight: [KEY_STEP, 0],
-      ArrowUp: [0, -KEY_STEP],
-      ArrowDown: [0, KEY_STEP],
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
     };
     if (arrows[e.key]) {
       e.preventDefault();
       view.hooks.beforeChange?.(`arrow-${id}`);
-      moveItem(view.board, id, arrows[e.key][0], arrows[e.key][1]);
+      const [dirX, dirY] = arrows[e.key];
+      let dx: number;
+      let dy: number;
+      if (view.snap && !e.altKey) {
+        const step = snapStep(view.camera.zoom);
+        dx = dirX !== 0 ? snapValue(item.x + dirX * step, step) - item.x : 0;
+        dy = dirY !== 0 ? snapValue(item.y + dirY * step, step) - item.y : 0;
+      } else {
+        dx = dirX * KEY_STEP;
+        dy = dirY * KEY_STEP;
+      }
+      moveItem(view.board, id, dx, dy);
       reparent(view.board, id);
       view.commit(id);
     } else if (e.key === 'Enter' || e.key === 'F2') {

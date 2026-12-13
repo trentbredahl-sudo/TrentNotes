@@ -14,8 +14,8 @@
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
 
-  function loadUi(): { open: boolean; fontSize: number } {
-    const fallback = { open: !isPhone(), fontSize: 15 };
+  function loadUi(): { open: boolean; fontSize: number; snap: boolean } {
+    const fallback = { open: !isPhone(), fontSize: 15, snap: true };
     try {
       const raw = localStorage.getItem(UI_KEY);
       if (!raw) return fallback;
@@ -26,6 +26,7 @@
           typeof parsed?.fontSize === 'number' && Number.isFinite(parsed.fontSize)
             ? Math.min(28, Math.max(12, parsed.fontSize))
             : fallback.fontSize,
+        snap: typeof parsed?.snap === 'boolean' ? parsed.snap : fallback.snap,
       };
     } catch {
       return fallback;
@@ -40,6 +41,7 @@
   let draft = $state('');
   let target = $state('');
   let drawing = $state(false);
+  let snapOn = $state(initialUi.snap);
   let panelOpen = $state(initialUi.open);
   let fontSize = $state(initialUi.fontSize);
   let filter = $state('');
@@ -91,7 +93,7 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ open: panelOpen, fontSize }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: panelOpen, fontSize, snap: snapOn }));
     } catch {
       // Ignore storage errors for UI prefs.
     }
@@ -211,6 +213,7 @@
     }
     const savedCam = stressMode ? null : loadCamera();
     view = createView(boardEl, canvasEl, loaded.board, savedCam ?? { x: 0, y: 0, zoom: 1 });
+    view.setSnap(snapOn);
     if (!savedCam) {
       const { width, height } = view.size();
       view.camera.x = width / 2;
@@ -405,6 +408,15 @@
     </div>
   </form>
   <div class="tools">
+    <button
+      type="button"
+      class="toggle"
+      aria-pressed={snapOn}
+      onclick={() => {
+        snapOn = !snapOn;
+        view?.setSnap(snapOn);
+      }}
+    >Snap</button>
     <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
     <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
   </div>

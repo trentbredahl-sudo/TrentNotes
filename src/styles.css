@@ -8,6 +8,8 @@
   --note: #3a4048;
   --note-border: #4d545e;
   --accent: #7cc4ff;
+  --guide: rgba(160, 166, 175, 0.14);
+  --guide-line: rgba(124, 196, 255, 0.55);
   --radius: 8px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -52,6 +54,15 @@ body {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.board .overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
 }
 
 .board .world {

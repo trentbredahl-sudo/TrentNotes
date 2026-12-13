@@ -1,6 +1,8 @@
 import type { Board, Camera, Face, Id, Item, Line } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
+import { drawOverlay } from './overlay';
+import { snapStep, snapValue, type Box, type GuideLine } from './snap';
 import { fitCamera, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
@@ -45,6 +47,7 @@ export interface View {
   root: HTMLElement;
   hooks: Hooks;
   drawMode: boolean;
+  snap: boolean;
   addNote(title: string, parentId?: Id | null): Item;
   createBucket(x: number, y: number, w: number, h: number): Item;
   removeItem(id: Id): void;
@@ -59,6 +62,8 @@ export interface View {
   getSelected(): Id | null;
   setDropTarget(id: Id | null): void;
   setDrawMode(on: boolean): void;
+  setSnap(on: boolean): void;
+  setSnapAid(aid: { id: Id; lines: GuideLine[] } | null): void;
   showRubber(r: { x: number; y: number; w: number; h: number } | null): void;
   /** Wake one item (or all) so the loop springs it toward its data position. */
   wake(id?: Id): void;
@@ -78,6 +83,7 @@ export interface View {
 }
 
 const NOTE_H = 42;
+const OVERLAY_MS = 180;
 const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -99,6 +105,9 @@ export function createView(
   const world = document.createElement('div');
   world.className = 'world';
   root.appendChild(world);
+  const overlay = document.createElement('canvas');
+  overlay.className = 'overlay';
+  root.appendChild(overlay);
   const rubber = document.createElement('div');
   rubber.className = 'rubber';
   rubber.hidden = true;
@@ -119,8 +128,18 @@ export function createView(
   let dpr = 1;
   let counter = 0;
   let wroteZoom = -1;
+  let snapAid: { id: Id; lines: GuideLine[] } | null = null;
+  let lastAidBox: Box | null = null;
+  let lastAidLines: GuideLine[] = [];
+  let aidMode: 'idle' | 'reveal' | 'shown' | 'fade' = 'idle';
+  let aidStart = 0;
+  let aidDirty = false;
   const ctx = canvas.getContext('2d')!;
-  const dotColor = getComputedStyle(root).getPropertyValue('--dot').trim() || '#3a3f47';
+  const overlayCtx = overlay.getContext('2d')!;
+  const rootStyle = getComputedStyle(root);
+  const dotColor = rootStyle.getPropertyValue('--dot').trim() || '#3a3f47';
+  const guideColor = rootStyle.getPropertyValue('--guide').trim() || 'rgba(160, 166, 175, 0.14)';
+  const guideLineColor = rootStyle.getPropertyValue('--guide-line').trim() || 'rgba(124, 196, 255, 0.55)';
 
   function applyFace(item: Item, d: Drawn): void {
     if (item.kind !== 'note') return;
@@ -228,7 +247,10 @@ export function createView(
     dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
+    overlay.width = Math.round(width * dpr);
+    overlay.height = Math.round(height * dpr);
     camDirty = true;
+    if (aidMode !== 'idle') aidDirty = true;
     wake();
   }
   const ro = new ResizeObserver(resize);
@@ -239,13 +261,15 @@ export function createView(
   let raf = 0;
   function frame(now: number): void {
     raf = requestAnimationFrame(frame);
-    if (!awake && !camDirty && !fit) {
+    const overlayAnimating = aidMode === 'reveal' || aidMode === 'fade';
+    if (!awake && !camDirty && !fit && !overlayAnimating && !aidDirty) {
       last = now;
       return;
     }
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     let anyMoving = false;
+    let anyItemUpdated = false;
     const snap = reduceMotion();
     const movers: Mover[] = [];
 
@@ -272,6 +296,7 @@ export function createView(
     for (const [id, d] of drawn) {
       const item = board.items[id];
       if (!item || !d.moving) continue;
+      anyItemUpdated = true;
       const p = id === heldId ? HELD : REST;
       if (snap) {
         d.x = item.x;
@@ -312,6 +337,7 @@ export function createView(
       rippling = movers.length > 0;
     }
 
+    const cameraMoved = camDirty;
     if (camDirty) {
       world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
       if (camera.zoom !== wroteZoom) {
@@ -320,6 +346,55 @@ export function createView(
       }
       drawDots(ctx, camera, width, height, dpr, dotColor, movers);
       camDirty = false;
+    }
+
+    const shouldDrawOverlay =
+      aidDirty ||
+      overlayAnimating ||
+      ((cameraMoved || anyItemUpdated) && aidMode !== 'idle');
+    if (shouldDrawOverlay) {
+      if (aidMode === 'reveal' || aidMode === 'shown') {
+        const d = snapAid ? drawn.get(snapAid.id) : undefined;
+        if (!d || !snapAid) {
+          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, null);
+          aidMode = 'idle';
+          lastAidBox = null;
+          lastAidLines = [];
+        } else {
+          const box: Box = { x: d.x, y: d.y, w: d.w, h: d.h };
+          lastAidBox = box;
+          lastAidLines = snapAid.lines;
+          let reveal = 1;
+          if (aidMode === 'reveal') {
+            reveal = snap ? 1 : Math.min(1, Math.max(0, (now - aidStart) / OVERLAY_MS));
+            if (reveal >= 1) aidMode = 'shown';
+          }
+          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, {
+            box,
+            lines: snapAid.lines,
+            reveal,
+            alpha: 1,
+          });
+        }
+      } else if (aidMode === 'fade') {
+        const t = snap ? 1 : Math.min(1, Math.max(0, (now - aidStart) / OVERLAY_MS));
+        if (t >= 1 || !lastAidBox) {
+          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, null);
+          aidMode = 'idle';
+          lastAidBox = null;
+          lastAidLines = [];
+        } else {
+          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, {
+            box: lastAidBox,
+            lines: lastAidLines,
+            reveal: 1,
+            alpha: 1 - t,
+          });
+        }
+      } else {
+        drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, null);
+      }
+      aidDirty = false;
     }
     awake = anyMoving;
   }
@@ -439,18 +514,26 @@ export function createView(
     root,
     hooks,
     drawMode: false,
+    snap: true,
     addNote(title, parentId = null) {
       hooks.beforeChange?.();
       const w = noteWidth(title);
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
+      let nx = Math.round(cx - w / 2);
+      let ny = Math.round(cy - NOTE_H / 2);
+      if (view.snap) {
+        const step = snapStep(camera.zoom);
+        nx = snapValue(nx, step);
+        ny = snapValue(ny, step);
+      }
       const item: Item = {
         id: newId('n'),
         kind: 'note',
         title,
         parent: null,
-        x: Math.round(cx - w / 2),
-        y: Math.round(cy - NOTE_H / 2),
+        x: nx,
+        y: ny,
         w,
         h: NOTE_H,
       };
@@ -548,6 +631,40 @@ export function createView(
       root.classList.toggle('drawing', on);
       if (!on) rubber.hidden = true;
       hooks.drawMode?.(on);
+    },
+    setSnap(on) {
+      view.snap = on;
+      if (!on) view.setSnapAid(null);
+    },
+    setSnapAid(aid) {
+      if (aid) {
+        if (aidMode === 'idle' || aidMode === 'fade') {
+          if (reduceMotion()) {
+            aidMode = 'shown';
+          } else {
+            aidMode = 'reveal';
+            aidStart = performance.now();
+          }
+        }
+        snapAid = aid;
+        aidDirty = true;
+      } else {
+        if (aidMode === 'idle' && snapAid === null) return;
+        const d = snapAid ? drawn.get(snapAid.id) : undefined;
+        if (d) lastAidBox = { x: d.x, y: d.y, w: d.w, h: d.h };
+        lastAidLines = snapAid?.lines ?? [];
+        snapAid = null;
+        if (reduceMotion() || !lastAidBox) {
+          aidMode = 'idle';
+          lastAidBox = null;
+          lastAidLines = [];
+          aidDirty = true;
+        } else {
+          aidMode = 'fade';
+          aidStart = performance.now();
+          aidDirty = true;
+        }
+      }
     },
     showRubber(r) {
       if (!r) {
@@ -655,6 +772,11 @@ export function createView(
       }
       if (heldId && !board.items[heldId]) heldId = null;
       if (dropId && !board.items[dropId]) dropId = null;
+      snapAid = null;
+      aidMode = 'idle';
+      lastAidBox = null;
+      lastAidLines = [];
+      aidDirty = true;
       restack();
       wake();
       emit();
@@ -670,6 +792,7 @@ export function createView(
       cancelAnimationFrame(raf);
       ro.disconnect();
       world.remove();
+      overlay.remove();
       rubber.remove();
     },
   };
