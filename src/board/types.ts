@@ -6,6 +6,20 @@ export interface Line {
   done: boolean; // the checkbox is ticked; the text shows struck through
 }
 
+export interface Face {
+  shape: 'rect' | 'round';
+  halign: 'left' | 'center' | 'right';
+  valign: 'top' | 'middle' | 'bottom';
+  size: number; // font size in world px, 10 to 48
+  wrap: 'clip' | 'wrap';
+}
+
+export interface Link {
+  id: Id;
+  a: Id;
+  b: Id;
+}
+
 export interface Item {
   id: Id;
   kind: 'note' | 'bucket';
@@ -15,6 +29,9 @@ export interface Item {
   y: number;
   w: number; // size in world units
   h: number;
+  mode?: 'portal' | 'pad'; // notes only; missing means portal
+  face?: Partial<Face>; // notes only; missing fields use the default
+  sized?: boolean; // notes only; true once resized by hand
   body?: Line[]; // notes only
 }
 
@@ -24,9 +41,10 @@ export interface TrashEntry {
 }
 
 export interface Board {
-  version: 1;
+  version: 2;
   items: Record<Id, Item>;
   trash: TrashEntry[]; // newest first
+  links: Link[];
 }
 
 // screen = world * zoom + (x, y)

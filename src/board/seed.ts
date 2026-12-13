@@ -17,7 +17,7 @@ export function seedBoard(): Board {
     note('n2', 'Drag empty space to pan', 60, 10, 200),
     note('n3', 'Wheel or pinch to zoom', -140, 70, 190),
   ];
-  const board: Board = { version: 1, items: {}, trash: [] };
+  const board: Board = { version: 2, items: {}, trash: [], links: [] };
   for (const i of items) board.items[i.id] = i;
   return board;
 }

@@ -5,7 +5,7 @@ import { boardToMarkdown } from '../src/board/markdown';
 describe('markdown', () => {
   it('produces the exact expected format, includes empty buckets, and excludes trash', () => {
     const board: Board = {
-      version: 1,
+      version: 2,
       items: {
         n0: { id: 'n0', kind: 'note', title: 'Loose note', parent: null, x: 0, y: 0, w: 100, h: 36 },
         b1: { id: 'b1', kind: 'bucket', title: 'To-Do', parent: null, x: 0, y: 0, w: 200, h: 150 },
@@ -34,6 +34,7 @@ describe('markdown', () => {
           deletedAt: 1000,
         },
       ],
+      links: [],
     };
 
     const expected = [

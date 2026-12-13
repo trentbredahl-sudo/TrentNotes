@@ -85,5 +85,5 @@ export function stressBoard(): Board {
     };
   }
 
-  return { version: 1, items, trash: [] };
+  return { version: 2, items, trash: [], links: [] };
 }

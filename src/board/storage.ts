@@ -1,4 +1,4 @@
-import type { Board, Camera, Id, Item, Line, TrashEntry } from './types';
+import type { Board, Camera, Face, Id, Item, Line, Link, TrashEntry } from './types';
 import { seedBoard } from './seed';
 
 export const BOARD_KEY = 'tna.board.v1';
@@ -6,7 +6,7 @@ export const CAMERA_KEY = 'tna.camera';
 export const UI_KEY = 'tna.ui';
 
 export function emptyBoard(): Board {
-  return { version: 1, items: {}, trash: [] };
+  return { version: 2, items: {}, trash: [], links: [] };
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -24,6 +24,19 @@ function validateLines(raw: unknown): Line[] | null {
     out.push({ text: entry.text, check: entry.check, done: entry.done });
   }
   return out;
+}
+
+function sanitizeFace(raw: unknown): Partial<Face> | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: Partial<Face> = {};
+  if (raw.shape === 'rect' || raw.shape === 'round') out.shape = raw.shape;
+  if (raw.halign === 'left' || raw.halign === 'center' || raw.halign === 'right') out.halign = raw.halign;
+  if (raw.valign === 'top' || raw.valign === 'middle' || raw.valign === 'bottom') out.valign = raw.valign;
+  if (typeof raw.size === 'number' && Number.isFinite(raw.size)) {
+    out.size = Math.min(48, Math.max(10, raw.size));
+  }
+  if (raw.wrap === 'clip' || raw.wrap === 'wrap') out.wrap = raw.wrap;
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function validateItem(raw: unknown, expectedId?: string): Item | null {
@@ -51,6 +64,12 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
     w: raw.w,
     h: raw.h,
   };
+  if (item.kind === 'note') {
+    if (raw.mode === 'portal' || raw.mode === 'pad') item.mode = raw.mode;
+    const face = sanitizeFace(raw.face);
+    if (face) item.face = face;
+    if (raw.sized === true) item.sized = true;
+  }
   if (raw.body !== undefined) {
     const lines = validateLines(raw.body);
     if (!lines) return null;
@@ -62,7 +81,7 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
 /** Pure validator: checks shape, finite numbers, matching ids, and repairs bad/looping parents. */
 export function validateBoard(raw: unknown): Board | null {
   if (!isObj(raw)) return null;
-  if (raw.version !== undefined && raw.version !== 1) return null;
+  if (raw.version !== undefined && raw.version !== 1 && raw.version !== 2) return null;
   if (!isObj(raw.items)) return null;
 
   const items: Record<Id, Item> = {};
@@ -108,7 +127,32 @@ export function validateBoard(raw: unknown): Board | null {
     }
   }
 
-  return { version: 1, items, trash };
+  const noteIds = new Set<Id>();
+  for (const item of Object.values(items)) {
+    if (item.kind === 'note') noteIds.add(item.id);
+  }
+  for (const entry of trash) {
+    if (entry.item.kind === 'note') noteIds.add(entry.item.id);
+  }
+
+  const links: Link[] = [];
+  if (raw.links !== undefined) {
+    if (!Array.isArray(raw.links)) return null;
+    const seenPairs = new Set<string>();
+    for (const entry of raw.links) {
+      if (!isObj(entry)) continue;
+      if (typeof entry.id !== 'string' || !entry.id) continue;
+      if (typeof entry.a !== 'string' || typeof entry.b !== 'string') continue;
+      if (entry.a === entry.b) continue;
+      if (!noteIds.has(entry.a) || !noteIds.has(entry.b)) continue;
+      const pairKey = entry.a < entry.b ? `${entry.a}\0${entry.b}` : `${entry.b}\0${entry.a}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      links.push({ id: entry.id, a: entry.a, b: entry.b });
+    }
+  }
+
+  return { version: 2, items, trash, links };
 }
 
 export function loadBoard(): { board: Board; status: 'loaded' | 'seed' | 'corrupt' } {

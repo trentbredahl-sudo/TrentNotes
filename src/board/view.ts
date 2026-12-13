@@ -593,6 +593,7 @@ export function createView(
       board.version = cloned.version;
       board.items = cloned.items;
       board.trash = cloned.trash;
+      board.links = cloned.links;
 
       for (const [id, d] of [...drawn.entries()]) {
         if (!board.items[id]) {
