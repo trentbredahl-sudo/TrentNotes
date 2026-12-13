@@ -558,6 +558,12 @@
       onClose={closeNotepad}
       onRename={(id, title, tag) => view?.setTitle(id, title, tag)}
       onUpdateDoc={(id, doc, tag) => view?.setDoc(id, doc, tag)}
+      onAddList={(name) => view?.addList(name)}
+      onRenameList={(id, name) => view?.renameList(id, name)}
+      onRemoveList={(id) => view?.removeList(id)}
+      onAddOption={(listId, opt) => view?.addOption(listId, opt)}
+      onRemoveOption={(listId, opt) => view?.removeOption(listId, opt)}
+      onRenameOption={(listId, from, to) => view?.renameOption(listId, from, to)}
     />
   {/if}
   {#if menu}

@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import type { Block, OptionList } from './board/types';
   import { ensureDoc, isEmptyDoc } from './board/doc';
+  import Settings from './Settings.svelte';
   import {
     createNoteEditor,
     type NoteEditor,
@@ -25,15 +26,36 @@
     onClose: () => void;
     onRename: (id: string, title: string, tag?: string) => void;
     onUpdateDoc: (id: string, doc: Block[], tag?: string) => void;
+    onAddList: (name: string) => void;
+    onRenameList: (id: string, name: string) => void;
+    onRemoveList: (id: string) => void;
+    onAddOption: (listId: string, opt: string) => void;
+    onRemoveOption: (listId: string, opt: string) => void;
+    onRenameOption: (listId: string, from: string, to: string) => void;
   }
 
-  let { note, lists, phone, panel = $bindable(), onClose, onRename, onUpdateDoc }: Props = $props();
+  let {
+    note,
+    lists,
+    phone,
+    panel = $bindable(),
+    onClose,
+    onRename,
+    onUpdateDoc,
+    onAddList,
+    onRenameList,
+    onRemoveList,
+    onAddOption,
+    onRemoveOption,
+    onRenameOption,
+  }: Props = $props();
 
   let editorHost = $state<HTMLDivElement | undefined>();
   let editor: NoteEditor | null = null;
   let mountedNoteId = '';
   let lastSent = '';
   let emptyPage = $state(true);
+  let settingsOpen = $state(false);
   let blockCounter = 0;
   const makeId = () => `b${Date.now().toString(36)}${blockCounter++}`;
 
@@ -89,6 +111,7 @@
     const id = note.id;
     if (!host) return;
     if (id !== mountedNoteId || !editor) {
+      settingsOpen = false;
       const initial = untrack(() => ensureDoc(note.doc, makeId));
       mountEditor(host, id, initial);
     }
@@ -128,12 +151,28 @@
     syncToolbar();
   }
 
+  function closeSettings() {
+    settingsOpen = false;
+    editor?.refreshLists();
+    syncToolbar();
+    editor?.focus();
+  }
+
+  function toggleSettings() {
+    if (settingsOpen) closeSettings();
+    else settingsOpen = true;
+  }
+
   function onWindowKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     const active = document.activeElement as HTMLElement | null;
     if (active?.tagName === 'SELECT') return;
     e.preventDefault();
     e.stopPropagation();
+    if (settingsOpen) {
+      closeSettings();
+      return;
+    }
     onClose();
   }
 </script>
@@ -152,6 +191,9 @@
       <button type="button" class="close-btn" onclick={onClose}>
         {phone ? 'Back' : 'Close'}
       </button>
+      <button type="button" class="settings-btn" onclick={toggleSettings}>
+        {settingsOpen ? 'Done' : 'Settings'}
+      </button>
     </div>
     <div class="notepad-meta">
       <label for="notepad-label">Bubble label</label>
@@ -165,31 +207,48 @@
     </div>
   </header>
 
-  <div class="notepad-toolbar" role="toolbar" aria-label="Block formatting">
-    {#each typeButtons as btn}
+  <div class="notepad-content">
+    <div class="notepad-toolbar" role="toolbar" aria-label="Block formatting">
+      {#each typeButtons as btn}
+        <button
+          type="button"
+          aria-pressed={toolbar[btn.cmd]}
+          onpointerdown={(e) => e.preventDefault()}
+          onclick={() => runCommand(btn.cmd)}
+        >{btn.label}</button>
+      {/each}
       <button
         type="button"
-        aria-pressed={toolbar[btn.cmd]}
+        disabled={toolbar.dropdownDisabled}
+        title={toolbar.dropdownDisabled ? 'Add a list in Settings first' : undefined}
         onpointerdown={(e) => e.preventDefault()}
-        onclick={() => runCommand(btn.cmd)}
-      >{btn.label}</button>
-    {/each}
-    <button
-      type="button"
-      disabled={toolbar.dropdownDisabled}
-      title={toolbar.dropdownDisabled ? 'Add a list in Settings first' : undefined}
-      onpointerdown={(e) => e.preventDefault()}
-      onclick={() => runCommand('dropdown')}
-    >Dropdown</button>
-    <button
-      type="button"
-      onpointerdown={(e) => e.preventDefault()}
-      onclick={() => runCommand('table')}
-    >Table</button>
-  </div>
+        onclick={() => runCommand('dropdown')}
+      >Dropdown</button>
+      <button
+        type="button"
+        onpointerdown={(e) => e.preventDefault()}
+        onclick={() => runCommand('table')}
+      >Table</button>
+    </div>
 
-  <div class="notepad-body">
-    <div class="editor-wrap" class:is-empty={emptyPage} bind:this={editorHost}></div>
+    <div class="notepad-body">
+      <div class="editor-wrap" class:is-empty={emptyPage} bind:this={editorHost}></div>
+    </div>
+
+    {#if settingsOpen}
+      <div class="settings-overlay" role="region" aria-label="Dropdown lists">
+        <div class="settings-head">Dropdown lists</div>
+        <Settings
+          {lists}
+          {onAddList}
+          {onRenameList}
+          {onRemoveList}
+          {onAddOption}
+          {onRemoveOption}
+          {onRenameOption}
+        />
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -248,7 +307,8 @@
     gap: 8px;
   }
 
-  .close-btn {
+  .close-btn,
+  .settings-btn {
     min-height: 44px;
     padding: 0 14px;
     background: var(--note);
@@ -259,13 +319,40 @@
     cursor: pointer;
   }
 
-  .close-btn:hover {
+  .close-btn:hover,
+  .settings-btn:hover {
     background: #454c55;
   }
 
-  .close-btn:focus-visible {
+  .close-btn:focus-visible,
+  .settings-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .notepad-content {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .settings-overlay {
+    position: absolute;
+    inset: 0;
+    background: var(--bar);
+    display: flex;
+    flex-direction: column;
+    z-index: 5;
+  }
+
+  .settings-head {
+    flex: none;
+    padding: 10px 14px 6px;
+    font-weight: 600;
+    color: var(--text);
+    border-bottom: 1px solid var(--bar-border);
   }
 
   .notepad-meta {
