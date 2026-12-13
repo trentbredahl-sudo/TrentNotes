@@ -1,10 +1,28 @@
 # STATE
 
 ## Now
-Plan 4, Chunk A is in progress. TipTap 3 (`3.35.2`) is installed (`@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-list`, where `TaskList` and `TaskItem` come from `@tiptap/extension-list`). With a probe `new Editor(...)`, built JS grew from 141.96 kB (48.82 kB gzip) to 529.88 kB (171.70 kB gzip), a +387.92 kB (+122.88 kB gzip) increase.
+Plan 4, Chunk A (ending at Stop 1) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 1 for the owner to try the continuous TipTap notepad, dropdown/table atom nodes, and notepad Settings button on PC and phone.
 
 ## Next
-Continue `PLAN-4A.md` (A2 pure ProseMirror conversion, A3 editor, A4 atom nodes, A5 Settings in notepad, A6 cleanup and speed check).
+After the owner tests Chunk A on PC and phone, start `PLAN-4B.md` (colours, see-through fills, and quality-of-life sweep) in a fresh session.
+
+## Plan 4, Chunk A (done, verified in browser on 2026-12-13)
+- A1: Installed TipTap 3 (`3.35.2`): `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, and `@tiptap/extension-list` (`TaskList` and `TaskItem` come from `@tiptap/extension-list`). Built JS grew from 141.96 kB (48.82 kB gzip) to 534.43 kB (173.68 kB gzip), a +392.47 kB (+124.86 kB gzip) change.
+- A2: Added pure `src/board/pmdoc.ts` (`blocksToPM`, `pmToBlocks`) and 6 unit tests in `tests/pmdoc.test.ts` covering round-trips for every block type, separated bullet runs, nested list flattening, multi-paragraph list items, unknown nodes, and empty docs.
+- A3 & A4: Built `src/notepad/editor.ts`, `src/notepad/nodes.ts`, `src/notepad/mountNode.svelte.ts`, `src/notepad/DropdownBlock.svelte`, and `src/notepad/TableBlock.svelte`. Replaced the per-line `<textarea>` loop in `src/Notepad.svelte` with one continuous TipTap page (headings 1 to 3, bullets, checkboxes without Tab-indent trapping, multi-line paste via `parseLine`, left accent focus bar, placeholder, selectable dropdown and table atom nodes with Arrow/Enter navigation and Remove button, and external doc/list sync). Removed unused per-line editing helpers from `src/board/doc.ts` and `tests/doc.test.ts`.
+- A5: Extracted `src/Settings.svelte` from `src/Sidebar.svelte` and added a **Settings** / **Done** button in the notepad header that opens Settings over the editor, closes on Done or Escape, and refreshes dropdowns and tables immediately.
+- A6: Audited `Notepad.svelte` styles (0 unused selector warnings) and measured `?stress=1` portal open-to-drawn times: 29.1ms, 30.2ms, 22.9ms across three consecutive portals.
+
+### Verified (Plan 4, Chunk A)
+- Automated: `npm test` (70 tests across 16 files), `npm run check` (0 errors, 0 warnings), and `npm run build` all pass.
+- Chrome 1280x800 and 375x812 (0 console errors across all checks):
+  - Typing paragraphs, `# ` headings, `[] ` checklists, Enter to add/leave list, ticking checkboxes, selecting across multiple lines, 5-line paste with markers, Ctrl+Z undo inside the page, reload persistence, and untouched canvas bubble size/text.
+  - Inserting Dropdown and Table atom nodes, typing in cells, Enter adding a row on the last row, trailing paragraph below last atom, ArrowUp selecting the table node and Enter focusing cell 0-0, Remove button + app Undo restoring the dropdown, and 4-column table scrolling inside `.table-scroll` (833px inside 321px) at 375x812 with zero page horizontal overflow and all buttons >= 44px.
+  - Opening Settings from the notepad header at both 1280x800 and 375x812, adding a list and two options, pressing Done, inserting a dropdown using the new list, renaming an option, closing Settings with Escape so the dropdown immediately shows the renamed option, and pressing Escape again to close the notepad and return focus to the bubble.
+  - `?stress=1` opening 3 portals sequentially: 29.1ms, 30.2ms, 22.9ms.
+
+### Not verified (Plan 4, Chunk A)
+- Real Android phone keyboard behaviour (soft keyboard staying up on toolbar taps, long-press selection/copy across lines, touch ergonomics in tables and Settings overlay).
 
 ## Plan 3, Chunk C (done, verified in browser on 2026-12-13)
 - C1: Added pure `src/board/doc.ts` and `tests/doc.test.ts` covering block creation, `ensureDoc`, `isEmptyDoc`, typing markers (`# `, `## `, `### `, `- `, `* `, `[] `, `- [ ] `, `- [x] `), Enter splitting, Backspace start rules, multi-line paste, and table row/column/cell operations with 1-row and 1-column lower limits.
