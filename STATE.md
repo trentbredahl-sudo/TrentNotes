@@ -1,10 +1,32 @@
 # STATE
 
 ## Now
-Plan 3, Chunk B (`PLAN-3B.md`, steps B1 to B4) plus the two owner tweaks from Chunk A (Round/Square corner shapes and bucket top grab gradient) are complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to try it on PC and phone before starting Chunk C in a fresh session.
+Plan 3 (Chunks A, B, and C, ending at Stop 3) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 3 for the owner to try the notepad, dropdowns, tables, settings, and Markdown export on PC and phone.
 
 ## Next
-`PLAN-3C.md` (the notepad panel: headings, bullets, checkboxes, dropdowns, tables, and settings) in a fresh session, once the owner signs off on Chunk B.
+Await owner feedback on Chunk C (Stop 3) before planning any further work.
+
+## Plan 3, Chunk C (done, verified in browser on 2026-12-13)
+- C1: Added pure `src/board/doc.ts` and `tests/doc.test.ts` covering block creation, `ensureDoc`, `isEmptyDoc`, typing markers (`# `, `## `, `### `, `- `, `* `, `[] `, `- [ ] `, `- [x] `), Enter splitting, Backspace start rules, multi-line paste, and table row/column/cell operations with 1-row and 1-column lower limits.
+- C2: Added pure `src/board/lists.ts` and `tests/lists.test.ts`, upgraded `Board` to version 3 with `Item.doc` and `Board.lists` (starter `Status` list when missing), migrated v1 and v2 `body` lines (including trash) to blocks in `validateBoard`, and replaced `view.setBody` with `view.setDoc` without touching canvas bubbles.
+- C3: Created `src/Notepad.svelte` (right slide-in `min(560px, 50vw)` on PC, full-screen on phone closing the sidebar drawer, 180ms slide-in respecting reduced motion), removed the old note editor from `Sidebar.svelte`, recycled `src/board/lines.ts` and `tests/lines.test.ts`, added `.notepad` to `isUiTarget`, and added `right` inset to `view.flyTo`.
+- C4: Built the block editor in `Notepad.svelte` with pinned formatting toolbar (`preventDefault` on `pointerdown` to keep the phone keyboard up), auto-growing single-line `<textarea>` blocks, heading/bullet/checkbox styles, typing shortcuts, Enter/Backspace/Arrow navigation, and multi-line paste.
+- C5: Added **Settings** view in `Sidebar.svelte` next to Recycle bin for managing dropdown lists (add/rename/delete lists with inline confirm, add/rename-on-blur/remove options, empty state, and undoable view methods).
+- C6: Added **Dropdown** and **Table** toolbar buttons and block UIs in `Notepad.svelte`: dropdown rows with label, value `<select>`, and list picker; horizontally scrollable real `<table>` blocks with editable headers, text or dropdown columns, Enter row advance, and row/column/type/remove controls.
+- C7: Rewrote `src/board/markdown.ts` so each bucket lists simple notes first as bullets and detailed portals/multi-line pads as `###` sections with headings, bullets, checklists, dropdowns, pipe-escaped tables, clean blank lines, and the `## Links` section last.
+
+### Verified (Chunk C)
+- Automated: `npm test` (68 tests across 15 files), `npm run check` (0 errors, 0 warnings), and `npm run build` all pass.
+- Chrome 1280x800 and 375x812 (0 console errors across all checks):
+  - Opening portals from tree, double-click, and menu; right slide-in on desktop (560px) and full-screen with Back button on phone; Escape closes and restores focus to the bubble.
+  - Typing `# ` heading, `[] ` checklist, ticking checkboxes, Enter split, Backspace join, 5-line paste with markers, reload persistence, and untouched canvas bubble dimensions.
+  - Settings view: adding/renaming/deleting lists with inline confirm, adding/renaming/removing options, Undo restoring deleted lists, empty state, all buttons >= 44px on phone with no overflow.
+  - Dropdown blocks and 4-column tables: picking dropdown values, converting a column to a dropdown column, Enter adding a row, reload persistence, and 4-column table scrolling sideways inside `.table-scroll` (833px inside 329px) at 375x812 with zero page horizontal overflow.
+  - End-to-end v1 board checklist migration into Notepad blocks and Settings option rename (`To do` -> `Next up`) updating an open Notepad's dropdown immediately.
+
+### Not verified (Chunk C)
+- Real Android phone keyboard behaviour (toolbar `pointerdown` keeping soft keyboard open, scrolling long notepads above the soft keyboard).
+- Live browser download of `state.md` (all block types, tables, pipe escaping, and ordering verified by unit tests in `tests/markdown.test.ts`).
 
 ## Plan 3, Chunk B & Chunk A polish (done, verified in browser on 2026-12-13)
 - Chunk A polish: changed Round to be the default 8px rounded-corner rectangle and Square to hard 0px corners (`face.ts`, `view.ts`, `styles.css`, `Format.svelte`), and added a subtle top-to-bottom gradient on `.bucket-title` (`--bucket-grab`) to mark the draggable grab area.

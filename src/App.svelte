@@ -128,7 +128,7 @@
       title: item.title,
       label: labelOf(item),
       path: path.length ? path.join(' > ') : 'Top level',
-      doc: item.doc,
+      doc: item.doc ? JSON.parse(JSON.stringify(item.doc)) : undefined,
     };
   });
 

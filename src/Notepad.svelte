@@ -76,6 +76,20 @@
     return optionsFor({ version: 3, items: {}, trash: [], links: [], lists }, listId, current);
   }
 
+  function syncSelect(node: HTMLSelectElement, value: string) {
+    const apply = (v: string) => {
+      node.value = v;
+    };
+    apply(value);
+    void tick().then(() => apply(value));
+    return {
+      update(next: string) {
+        apply(next);
+        void tick().then(() => apply(next));
+      },
+    };
+  }
+
   function autosize(node: HTMLTextAreaElement, value: string) {
     const fit = () => {
       node.style.height = 'auto';
@@ -435,12 +449,13 @@
             class="select-value"
             aria-label={`${block.text.trim() || 'Dropdown'} value`}
             value={block.value}
+            use:syncSelect={block.value}
             onfocus={() => (focusedIndex = i)}
             onchange={(e) => patchSelect(i, { value: e.currentTarget.value })}
           >
-            <option value="">None</option>
-            {#each listOptions(block.list, block.value) as opt}
-              <option value={opt}>{opt}</option>
+            <option value="" selected={block.value === ''}>None</option>
+            {#each listOptions(block.list, block.value) as opt (opt)}
+              <option value={opt} selected={opt === block.value}>{opt}</option>
             {/each}
           </select>
           <select
@@ -495,6 +510,7 @@
                             data-cell={`${block.id}-${ri}-${ci}`}
                             aria-label={`${col.name || `Column ${ci + 1}`}, row ${ri + 1}`}
                             value={row[ci] ?? ''}
+                            use:syncSelect={row[ci] ?? ''}
                             onfocus={() => {
                               focusedIndex = i;
                               tableFocus = { ...tableFocus, [block.id]: { row: ri, col: ci } };
@@ -502,9 +518,9 @@
                             onchange={(e) => replaceBlock(i, setCell(block, ri, ci, e.currentTarget.value))}
                             onkeydown={(e) => onCellKeyDown(i, block, ri, ci, e)}
                           >
-                            <option value="">None</option>
-                            {#each listOptions(col.list, row[ci] ?? '') as opt}
-                              <option value={opt}>{opt}</option>
+                            <option value="" selected={(row[ci] ?? '') === ''}>None</option>
+                            {#each listOptions(col.list, row[ci] ?? '') as opt (opt)}
+                              <option value={opt} selected={opt === (row[ci] ?? '')}>{opt}</option>
                             {/each}
                           </select>
                         {:else}

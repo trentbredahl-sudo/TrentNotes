@@ -1,9 +1,9 @@
 # TrentNotesApp
 
-Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. Current plan: `PLAN-3.md` (index) with chunk files `PLAN-3A.md`, `PLAN-3B.md`, `PLAN-3C.md`. One chunk per fresh session. `PLAN.md`, `PLAN-2.md` and `FIX-rendering.md` are finished and kept for reference.
+Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. `PLAN.md`, `PLAN-2.md`, `FIX-rendering.md`, and `PLAN-3.md` (`PLAN-3A.md`, `PLAN-3B.md`, `PLAN-3C.md`) are finished and kept for reference.
 
 ## Layout
-- `src/board/` is plain TypeScript and never imports Svelte. `model`, `settle`, `spring`, `camera` are pure (no DOM) and unit tested.
+- `src/board/` is plain TypeScript and never imports Svelte. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, and `markdown` are pure (no DOM) and unit tested.
 - `src/App.svelte` is only the shell (top bar and tool cluster).
 - All colours are CSS variables at the top of `src/styles.css`.
 
@@ -12,7 +12,7 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 - `npm test`, `npm run check`, `npm run build`
 
 ## Data rules
-- Board data is plain JSON (`Item`, `Board`, `Camera` in `src/board/types.ts`). No classes, functions or DOM refs. It must survive a JSON round trip.
+- Board data is plain JSON (`Item`, `Block`, `Col`, `Link`, `OptionList`, `Board`, `Camera` in `src/board/types.ts`). No classes, functions or DOM refs. It must survive a JSON round trip.
 - `parent` is the truth for structure. Positions only say where things are drawn.
 - `parent` changes only on drop, bucket create, or bucket delete. Settle never changes it.
 - Data holds where an item should be. The view springs toward it each frame. Never animate by editing data gradually.
