@@ -552,6 +552,7 @@
   {#if openNoteData}
     <Notepad
       note={openNoteData}
+      lists={optionLists}
       {phone}
       bind:panel={notepadEl}
       onClose={closeNotepad}
