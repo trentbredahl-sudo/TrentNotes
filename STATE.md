@@ -1,7 +1,15 @@
 # STATE
 
 ## Now
-Part A of `PLAN-2.md` (layout fixes) is done and verified in Chrome at desktop width (1280x800) and phone width (375x812). Stopping at Stop 1 for the owner to try it before starting Part B (saving and note content).
+Part B steps 1 to 4 (saving, undo/redo, recycle bin, export/import) plus the top bar Add button are done and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to try it before starting B5 to B7 (note editor, lines, and checkboxes).
+
+## Part B, steps 1 to 4 (done, verified in browser on 2026-12-13)
+- Added a compact "Add" submit button beside the New note input in the top bar (still 61px tall on one row at 375x812).
+- B1: Extended `Board` with `version: 1`, `trash`, and optional `body` lines; added pure `validateBoard` and debounced + `pagehide` localStorage saving (`tna.board.v1`, `tna.camera`), corrupt backup handling, and `view.load`.
+- B2: Added pure undo/redo history stack (`history.ts`, 100-step cap, 1500ms coalescing), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y shortcuts, and Undo/Redo buttons in the sidebar header.
+- B3: Added recycle bin (`trash.ts`) with 6-second Deleted toast + Undo button, Recycle bin view in sidebar with Restore, inline Empty bin confirmation, and empty state.
+- B4 (+ B7 exporter): Added Board footer in sidebar with Export board (`trent-notes-board.json`), validated Import board with confirmation, and Export Markdown (`state.md` via `markdown.ts`).
+- Verified in Chrome at 1280x800 and 375x812 with 0 console errors; `test` (37 pass), `check` (0 errors/warnings), and `build` all pass.
 
 ## Part A (done, verified in browser on 2026-12-13)
 - Isolated board styles under `.board` with `isolation: isolate`, renamed tree bucket rows to `is-bucket`, and moved shell, sidebar, and menu styles into scoped Svelte `<style>` blocks.
