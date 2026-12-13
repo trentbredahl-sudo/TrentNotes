@@ -1,0 +1,106 @@
+import type { Board, Id, Item } from './types';
+import type { Point } from './camera';
+
+export function centreOf(item: Item): Point {
+  return { x: item.x + item.w / 2, y: item.y + item.h / 2 };
+}
+
+export function childrenOf(board: Board, parentId: Id | null): Item[] {
+  return Object.values(board.items).filter((i) => i.parent === parentId);
+}
+
+export function descendantsOf(board: Board, id: Id): Item[] {
+  const out: Item[] = [];
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const c of childrenOf(board, cur)) {
+      out.push(c);
+      stack.push(c.id);
+    }
+  }
+  return out;
+}
+
+export function depthOf(board: Board, id: Id): number {
+  let depth = 0;
+  let cur = board.items[id]?.parent ?? null;
+  while (cur) {
+    depth++;
+    cur = board.items[cur]?.parent ?? null;
+  }
+  return depth;
+}
+
+/** The deepest bucket containing the point. Ties go to the smallest area. */
+export function bucketAt(board: Board, point: Point, excludeIds: Id[] = []): Item | null {
+  let best: Item | null = null;
+  let bestDepth = -1;
+  for (const b of Object.values(board.items)) {
+    if (b.kind !== 'bucket' || excludeIds.includes(b.id)) continue;
+    if (point.x < b.x || point.x > b.x + b.w || point.y < b.y || point.y > b.y + b.h) continue;
+    const d = depthOf(board, b.id);
+    if (
+      d > bestDepth ||
+      (d === bestDepth && best !== null && b.w * b.h < best.w * best.h)
+    ) {
+      best = b;
+      bestDepth = d;
+    }
+  }
+  return best;
+}
+
+/** Titles of the ancestor buckets, outermost first. */
+export function pathOf(board: Board, id: Id): string[] {
+  const path: string[] = [];
+  let cur = board.items[id]?.parent ?? null;
+  while (cur) {
+    const p = board.items[cur];
+    if (!p) break;
+    path.unshift(p.title);
+    cur = p.parent;
+  }
+  return path;
+}
+
+/** Moves the item and everything inside it. */
+export function moveItem(board: Board, id: Id, dx: number, dy: number): void {
+  const item = board.items[id];
+  if (!item) return;
+  item.x += dx;
+  item.y += dy;
+  for (const d of descendantsOf(board, id)) {
+    d.x += dx;
+    d.y += dy;
+  }
+}
+
+/** The centre point of the item decides its parent. */
+export function reparent(board: Board, id: Id): void {
+  const item = board.items[id];
+  if (!item) return;
+  const exclude = [id, ...descendantsOf(board, id).map((d) => d.id)];
+  item.parent = bucketAt(board, centreOf(item), exclude)?.id ?? null;
+}
+
+/** After drawing a bucket: siblings whose centre is inside it become its children. */
+export function adoptInto(board: Board, bucketId: Id): void {
+  const bucket = board.items[bucketId];
+  if (!bucket) return;
+  for (const i of Object.values(board.items)) {
+    if (i.id === bucketId || i.parent !== bucket.parent) continue;
+    const c = centreOf(i);
+    if (c.x >= bucket.x && c.x <= bucket.x + bucket.w && c.y >= bucket.y && c.y <= bucket.y + bucket.h) {
+      i.parent = bucketId;
+    }
+  }
+}
+
+/** Children move up to the item's parent, then the item is deleted. */
+export function removeItem(board: Board, id: Id): void {
+  const item = board.items[id];
+  if (!item) return;
+  for (const c of childrenOf(board, id)) c.parent = item.parent;
+  delete board.items[id];
+}

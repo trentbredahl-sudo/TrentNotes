@@ -5,8 +5,8 @@
   --bar-border: #2c3036;
   --text: #e4e6ea;
   --text-dim: #a0a6af;
-  --note: #2b3037;
-  --note-border: #3d434c;
+  --note: #3a4048;
+  --note-border: #4d545e;
   --accent: #7cc4ff;
   --radius: 8px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -81,8 +81,150 @@ body {
   text-overflow: ellipsis;
 }
 
-.note.selected {
+.note.selected,
+.bucket.selected {
   border-color: var(--accent);
+}
+
+.bucket {
+  position: absolute;
+  left: 0;
+  top: 0;
+  --depth: 0;
+  background: hsl(215 9% calc(11% + var(--depth) * 2.4%));
+  border: 1px solid var(--note-border);
+  border-radius: 12px;
+  will-change: transform;
+}
+
+.bucket.drop-target {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.bucket.held {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.bucket-title {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--text-dim);
+  font-weight: 600;
+  cursor: grab;
+}
+
+.title-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 28px;
+  height: 28px;
+  cursor: nwse-resize;
+  border-right: 3px solid var(--note-border);
+  border-bottom: 3px solid var(--note-border);
+  border-bottom-right-radius: 12px;
+}
+
+.bucket:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.board.drawing {
+  cursor: crosshair;
+}
+
+.rubber {
+  position: absolute;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.rename {
+  position: absolute;
+  z-index: 2000;
+  padding: 0 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.topbar button,
+.strip button {
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--note);
+  color: var(--text);
+  border: 1px solid var(--note-border);
+  border-radius: var(--radius);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topbar button:hover,
+.strip button:hover {
+  background: #454c55;
+}
+
+.topbar button:focus-visible,
+.strip button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topbar .toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bar);
+  border-top: 1px solid var(--bar-border);
+  z-index: 10;
+}
+
+.strip-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.strip-title {
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.strip-path {
+  color: var(--text-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .note.held {

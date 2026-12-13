@@ -1,25 +1,51 @@
 import type { Board, Camera, Id, Item } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots } from './dots';
+import { worldToScreen } from './camera';
+import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, removeItem, reparent } from './model';
+import { HEADER, MIN_BUCKET_H, MIN_BUCKET_W, settle } from './settle';
 
 interface Drawn {
   el: HTMLElement;
+  label: HTMLElement;
   x: number;
   y: number;
+  w: number;
+  h: number;
   vx: number;
   vy: number;
+  vw: number;
+  vh: number;
+  wroteW: number;
+  wroteH: number;
   moving: boolean;
+}
+
+export interface Hooks {
+  change?: () => void;
+  drawMode?: (on: boolean) => void;
 }
 
 export interface View {
   board: Board;
   camera: Camera;
   root: HTMLElement;
+  hooks: Hooks;
+  drawMode: boolean;
   addNote(title: string): Item;
+  createBucket(x: number, y: number, w: number, h: number): Item;
+  removeItem(id: Id): void;
+  startRename(id: Id): void;
+  commit(anchorId?: Id): void;
   itemIdAt(target: EventTarget | null): Id | null;
+  partAt(target: EventTarget | null): string | null;
   setHeld(id: Id | null): void;
   setSelected(id: Id | null): void;
-  /** Call after the data positions or the camera changed outside the loop. */
+  getSelected(): Id | null;
+  setDropTarget(id: Id | null): void;
+  setDrawMode(on: boolean): void;
+  showRubber(r: { x: number; y: number; w: number; h: number } | null): void;
+  /** Wake one item (or all) so the loop springs it toward its data position. */
   wake(id?: Id): void;
   cameraChanged(): void;
   size(): { width: number; height: number };
@@ -30,7 +56,7 @@ const NOTE_H = 36;
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-function noteWidth(title: string): number {
+export function noteWidth(title: string): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
   measureCtx.font = '15px system-ui, sans-serif';
   const w = measureCtx.measureText(title).width + 28;
@@ -46,10 +72,17 @@ export function createView(
   const world = document.createElement('div');
   world.className = 'world';
   root.appendChild(world);
+  const rubber = document.createElement('div');
+  rubber.className = 'rubber';
+  rubber.hidden = true;
+  root.appendChild(rubber);
 
   const drawn = new Map<Id, Drawn>();
+  const hooks: Hooks = {};
   let heldId: Id | null = null;
   let selectedId: Id | null = null;
+  let dropId: Id | null = null;
+  let renaming = false;
   let camDirty = true;
   let awake = true;
   let width = 0;
@@ -60,23 +93,57 @@ export function createView(
 
   function makeEl(item: Item): Drawn {
     const el = document.createElement('div');
-    el.className = 'note';
     el.dataset.id = item.id;
     el.tabIndex = 0;
-    el.style.width = item.w + 'px';
-    el.style.height = item.h + 'px';
-    const span = document.createElement('span');
-    span.textContent = item.title;
-    el.appendChild(span);
+    const label = document.createElement('span');
+    label.textContent = item.title;
+    if (item.kind === 'note') {
+      el.className = 'note';
+      el.appendChild(label);
+    } else {
+      el.className = 'bucket';
+      const title = document.createElement('div');
+      title.className = 'bucket-title';
+      title.dataset.part = 'title';
+      title.style.height = HEADER + 'px';
+      label.className = 'title-text';
+      title.appendChild(label);
+      const handle = document.createElement('div');
+      handle.className = 'handle';
+      handle.dataset.part = 'handle';
+      el.append(title, handle);
+    }
     world.appendChild(el);
-    return { el, x: item.x, y: item.y, vx: 0, vy: 0, moving: true };
+    return {
+      el,
+      label,
+      x: item.x,
+      y: item.y,
+      w: item.w,
+      h: item.h,
+      vx: 0,
+      vy: 0,
+      vw: 0,
+      vh: 0,
+      wroteW: -1,
+      wroteH: -1,
+      moving: true,
+    };
   }
 
   for (const item of Object.values(board.items)) drawn.set(item.id, makeEl(item));
 
-  function writeTransform(item: Item, d: Drawn): void {
-    const cx = item.w / 2;
-    const cy = item.h / 2;
+  function writeItem(item: Item, d: Drawn): void {
+    if (d.w !== d.wroteW) {
+      d.el.style.width = d.w + 'px';
+      d.wroteW = d.w;
+    }
+    if (d.h !== d.wroteH) {
+      d.el.style.height = d.h + 'px';
+      d.wroteH = d.h;
+    }
+    const cx = d.w / 2;
+    const cy = d.h / 2;
     let squash = '';
     if (item.kind === 'note' && d.moving && !reduceMotion()) {
       const speed = Math.hypot(d.vx, d.vy);
@@ -89,6 +156,21 @@ export function createView(
     d.el.style.transform =
       `translate(${d.x}px, ${d.y}px) translate(${cx}px, ${cy}px)${squash} translate(${-cx}px, ${-cy}px)`;
   }
+
+  function restack(): void {
+    for (const [id, d] of drawn) {
+      const item = board.items[id];
+      if (!item) continue;
+      if (item.kind === 'bucket') {
+        const depth = depthOf(board, id);
+        d.el.style.setProperty('--depth', String(Math.min(depth, 5)));
+        d.el.style.zIndex = String(10 + depth * 10 + (id === heldId ? 5 : 0));
+      } else {
+        d.el.style.zIndex = id === heldId ? '1000' : '500';
+      }
+    }
+  }
+  restack();
 
   function resize(): void {
     width = root.clientWidth;
@@ -118,30 +200,36 @@ export function createView(
 
     for (const [id, d] of drawn) {
       const item = board.items[id];
-      if (!item) continue;
-      if (!d.moving) continue;
+      if (!item || !d.moving) continue;
       const p = id === heldId ? HELD : REST;
       if (snap) {
         d.x = item.x;
         d.y = item.y;
-        d.vx = d.vy = 0;
+        d.w = item.w;
+        d.h = item.h;
+        d.vx = d.vy = d.vw = d.vh = 0;
       } else {
-        const [x, vx] = springStep(d.x, d.vx, item.x, p, dt);
-        const [y, vy] = springStep(d.y, d.vy, item.y, p, dt);
-        d.x = x;
-        d.y = y;
-        d.vx = vx;
-        d.vy = vy;
+        [d.x, d.vx] = springStep(d.x, d.vx, item.x, p, dt);
+        [d.y, d.vy] = springStep(d.y, d.vy, item.y, p, dt);
+        [d.w, d.vw] = springStep(d.w, d.vw, item.w, p, dt);
+        [d.h, d.vh] = springStep(d.h, d.vh, item.h, p, dt);
       }
-      if (atRest(d.x, d.vx, item.x) && atRest(d.y, d.vy, item.y)) {
+      if (
+        atRest(d.x, d.vx, item.x) &&
+        atRest(d.y, d.vy, item.y) &&
+        atRest(d.w, d.vw, item.w) &&
+        atRest(d.h, d.vh, item.h)
+      ) {
         d.x = item.x;
         d.y = item.y;
-        d.vx = d.vy = 0;
+        d.w = item.w;
+        d.h = item.h;
+        d.vx = d.vy = d.vw = d.vh = 0;
         d.moving = false;
       } else {
         anyMoving = true;
       }
-      writeTransform(item, d);
+      writeItem(item, d);
     }
 
     if (camDirty) {
@@ -164,16 +252,88 @@ export function createView(
     }
   }
 
-  return {
+  function emit(): void {
+    hooks.change?.();
+  }
+
+  function setSelected(id: Id | null): void {
+    if (selectedId && selectedId !== id) drawn.get(selectedId)?.el.classList.remove('selected');
+    selectedId = id;
+    if (id) drawn.get(id)?.el.classList.add('selected');
+    emit();
+  }
+
+  function commit(anchorId?: Id): void {
+    settle(board, anchorId);
+    restack();
+    wake();
+    emit();
+  }
+
+  function startRename(id: Id): void {
+    const item = board.items[id];
+    const d = drawn.get(id);
+    if (!item || !d || renaming) return;
+    renaming = true;
+    const input = document.createElement('input');
+    input.className = 'rename';
+    input.value = item.title;
+    input.setAttribute('aria-label', `Rename ${item.kind}`);
+    const s = worldToScreen(camera, item.x, item.y);
+    const hh = (item.kind === 'bucket' ? HEADER : item.h) * camera.zoom;
+    input.style.left = s.x + 'px';
+    input.style.top = s.y + 'px';
+    input.style.width = Math.max(140, item.w * camera.zoom) + 'px';
+    input.style.height = Math.max(32, hh) + 'px';
+    let done = false;
+    const finish = (save: boolean): void => {
+      if (done) return;
+      done = true;
+      const v = input.value.trim();
+      if (save && v) {
+        item.title = v;
+        d.label.textContent = v;
+        if (item.kind === 'note') item.w = noteWidth(v);
+      }
+      input.remove();
+      renaming = false;
+      commit(id);
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') finish(true);
+      else if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    root.appendChild(input);
+    input.focus();
+    input.select();
+  }
+
+  function newId(prefix: string): Id {
+    return `${prefix}${Date.now().toString(36)}${counter++}`;
+  }
+
+  function add(item: Item): void {
+    board.items[item.id] = item;
+    drawn.set(item.id, makeEl(item));
+    reparent(board, item.id);
+    if (item.kind === 'bucket') adoptInto(board, item.id);
+    commit(item.id);
+  }
+
+  const view: View = {
     board,
     camera,
     root,
+    hooks,
+    drawMode: false,
     addNote(title) {
       const w = noteWidth(title);
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
       const item: Item = {
-        id: `n${Date.now().toString(36)}${counter++}`,
+        id: newId('n'),
         kind: 'note',
         title,
         parent: null,
@@ -182,35 +342,79 @@ export function createView(
         w,
         h: NOTE_H,
       };
-      board.items[item.id] = item;
-      drawn.set(item.id, makeEl(item));
-      awake = true;
+      add(item);
       return item;
     },
+    createBucket(x, y, w, h) {
+      const item: Item = {
+        id: newId('b'),
+        kind: 'bucket',
+        title: 'Bucket',
+        parent: null,
+        x,
+        y,
+        w: Math.max(MIN_BUCKET_W, w),
+        h: Math.max(MIN_BUCKET_H, h),
+      };
+      add(item);
+      setSelected(item.id);
+      return item;
+    },
+    removeItem(id) {
+      const d = drawn.get(id);
+      if (!d) return;
+      removeItem(board, id);
+      d.el.remove();
+      drawn.delete(id);
+      if (selectedId === id) setSelected(null);
+      commit();
+    },
+    startRename,
+    commit,
     itemIdAt(target) {
       const el = (target as HTMLElement | null)?.closest?.('[data-id]') as HTMLElement | null;
       return el?.dataset.id ?? null;
     },
-    setHeld(id) {
-      if (heldId) {
-        const d = drawn.get(heldId);
-        if (d) d.el.style.zIndex = '';
-      }
-      heldId = id;
-      if (id) {
-        const d = drawn.get(id);
-        if (d) {
-          d.el.style.zIndex = '1000';
-          d.el.classList.add('held');
-        }
-      }
-      for (const [k, d] of drawn) if (k !== id) d.el.classList.remove('held');
-      if (id) wake(id);
+    partAt(target) {
+      const el = (target as HTMLElement | null)?.closest?.('[data-part]') as HTMLElement | null;
+      return el?.dataset.part ?? null;
     },
-    setSelected(id) {
-      if (selectedId) drawn.get(selectedId)?.el.classList.remove('selected');
-      selectedId = id;
-      if (id) drawn.get(id)?.el.classList.add('selected');
+    setHeld(id) {
+      const prev = heldId;
+      heldId = id;
+      if (prev) drawn.get(prev)?.el.classList.remove('held');
+      if (id) {
+        drawn.get(id)?.el.classList.add('held');
+        wake(id);
+      }
+      restack();
+      if (prev) wake(prev);
+    },
+    setSelected,
+    getSelected: () => selectedId,
+    setDropTarget(id) {
+      if (id === dropId) return;
+      if (dropId) drawn.get(dropId)?.el.classList.remove('drop-target');
+      dropId = id;
+      if (id) drawn.get(id)?.el.classList.add('drop-target');
+    },
+    setDrawMode(on) {
+      if (view.drawMode === on) return;
+      view.drawMode = on;
+      root.classList.toggle('drawing', on);
+      if (!on) rubber.hidden = true;
+      hooks.drawMode?.(on);
+    },
+    showRubber(r) {
+      if (!r) {
+        rubber.hidden = true;
+        return;
+      }
+      rubber.hidden = false;
+      rubber.style.left = r.x + 'px';
+      rubber.style.top = r.y + 'px';
+      rubber.style.width = r.w + 'px';
+      rubber.style.height = r.h + 'px';
     },
     wake,
     cameraChanged() {
@@ -221,6 +425,16 @@ export function createView(
       cancelAnimationFrame(raf);
       ro.disconnect();
       world.remove();
+      rubber.remove();
     },
   };
+  return view;
+}
+
+/** Bucket under the dragged item's centre, for the drop highlight. */
+export function dropTargetFor(board: Board, id: Id): Id | null {
+  const item = board.items[id];
+  if (!item) return null;
+  const exclude = [id, ...descendantsOf(board, id).map((d) => d.id)];
+  return bucketAt(board, centreOf(item), exclude)?.id ?? null;
 }

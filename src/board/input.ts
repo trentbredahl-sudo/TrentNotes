@@ -1,25 +1,39 @@
 import type { Camera, Id } from './types';
 import { cameraKeeping, clampZoom, screenToWorld, zoomAt } from './camera';
-import type { View } from './view';
+import { moveItem, reparent } from './model';
+import { MIN_BUCKET_H, MIN_BUCKET_W } from './settle';
+import { dropTargetFor, type View } from './view';
 
 const TAP_SLOP = 5;
+const DOUBLE_TAP_MS = 350;
+const KEY_STEP = 16;
 
 interface Ptr {
   x: number;
   y: number;
 }
 
+type Part = 'title' | 'handle' | null;
+
 type Mode =
   | { kind: 'none' }
-  | { kind: 'press'; id: Id | null; startX: number; startY: number }
+  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number }
   | { kind: 'pan'; lastX: number; lastY: number }
-  | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number }
+  | { kind: 'drag'; id: Id; lastX: number; lastY: number }
+  | { kind: 'resize'; id: Id; startX: number; startY: number; w: number; h: number }
+  | { kind: 'draw'; startX: number; startY: number; curX: number; curY: number }
   | { kind: 'pinch'; startCam: Camera; midX: number; midY: number; dist: number };
 
-export function attachInput(view: View, onSelect: (id: Id | null) => void): () => void {
+const isTextTarget = (t: EventTarget | null): boolean => {
+  const tag = (t as HTMLElement | null)?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON';
+};
+
+export function attachInput(view: View): () => void {
   const root = view.root;
   const pointers = new Map<number, Ptr>();
   let mode: Mode = { kind: 'none' };
+  let lastTap = { id: null as Id | null, time: 0 };
 
   const local = (e: PointerEvent): Ptr => {
     const r = root.getBoundingClientRect();
@@ -44,23 +58,35 @@ export function attachInput(view: View, onSelect: (id: Id | null) => void): () =
     };
   }
 
-  function endDrag(): void {
-    if (mode.kind === 'drag') view.setHeld(null);
+  /** Cancel whatever one-finger gesture is running, without applying it. */
+  function abandon(): void {
+    if (mode.kind === 'drag') {
+      view.setHeld(null);
+      view.setDropTarget(null);
+    }
+    if (mode.kind === 'draw') view.showRubber(null);
   }
 
   function onDown(e: PointerEvent): void {
+    if (isTextTarget(e.target)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const p = local(e);
     pointers.set(e.pointerId, p);
     root.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
-      endDrag();
+      abandon();
       mode = pinchState();
       return;
     }
     if (pointers.size > 2) return;
+    if (view.drawMode) {
+      mode = { kind: 'draw', startX: p.x, startY: p.y, curX: p.x, curY: p.y };
+      return;
+    }
     const id = view.itemIdAt(e.target);
-    mode = { kind: 'press', id, startX: p.x, startY: p.y };
+    const raw = view.partAt(e.target);
+    const part: Part = raw === 'title' || raw === 'handle' ? raw : null;
+    mode = { kind: 'press', id, part, startX: p.x, startY: p.y };
   }
 
   function onMove(e: PointerEvent): void {
@@ -79,21 +105,29 @@ export function attachInput(view: View, onSelect: (id: Id | null) => void): () =
       return;
     }
 
+    if (mode.kind === 'draw') {
+      mode.curX = p.x;
+      mode.curY = p.y;
+      view.showRubber({
+        x: Math.min(mode.startX, p.x),
+        y: Math.min(mode.startY, p.y),
+        w: Math.abs(p.x - mode.startX),
+        h: Math.abs(p.y - mode.startY),
+      });
+      return;
+    }
+
     if (mode.kind === 'press') {
       if (Math.hypot(p.x - mode.startX, p.y - mode.startY) < TAP_SLOP) return;
       const item = mode.id ? view.board.items[mode.id] : null;
-      if (item) {
-        mode = {
-          kind: 'drag',
-          id: item.id,
-          startX: mode.startX,
-          startY: mode.startY,
-          itemX: item.x,
-          itemY: item.y,
-        };
-        view.setHeld(item.id);
-        onSelect(item.id);
+      if (item && mode.part === 'handle' && item.kind === 'bucket') {
+        mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h };
         view.setSelected(item.id);
+        view.setHeld(item.id);
+      } else if (item && (item.kind === 'note' || mode.part === 'title')) {
+        mode = { kind: 'drag', id: item.id, lastX: mode.startX, lastY: mode.startY };
+        view.setSelected(item.id);
+        view.setHeld(item.id);
       } else {
         mode = { kind: 'pan', lastX: mode.startX, lastY: mode.startY };
       }
@@ -108,8 +142,22 @@ export function attachInput(view: View, onSelect: (id: Id | null) => void): () =
     } else if (mode.kind === 'drag') {
       const item = view.board.items[mode.id];
       if (!item) return;
-      item.x = mode.itemX + (p.x - mode.startX) / view.camera.zoom;
-      item.y = mode.itemY + (p.y - mode.startY) / view.camera.zoom;
+      moveItem(
+        view.board,
+        item.id,
+        (p.x - mode.lastX) / view.camera.zoom,
+        (p.y - mode.lastY) / view.camera.zoom,
+      );
+      mode.lastX = p.x;
+      mode.lastY = p.y;
+      // The item and everything inside it spring toward their new data positions.
+      view.wake();
+      view.setDropTarget(dropTargetFor(view.board, item.id));
+    } else if (mode.kind === 'resize') {
+      const item = view.board.items[mode.id];
+      if (!item) return;
+      item.w = Math.max(MIN_BUCKET_W, mode.w + (p.x - mode.startX) / view.camera.zoom);
+      item.h = Math.max(MIN_BUCKET_H, mode.h + (p.y - mode.startY) / view.camera.zoom);
       view.wake(item.id);
     }
   }
@@ -118,20 +166,48 @@ export function attachInput(view: View, onSelect: (id: Id | null) => void): () =
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
+    const finished = e.type === 'pointerup';
 
-    if (mode.kind === 'press' && e.type === 'pointerup') {
-      onSelect(mode.id);
-      view.setSelected(mode.id);
+    if (mode.kind === 'press' && finished) {
+      const id = mode.id;
+      view.setSelected(id);
+      const now = performance.now();
+      const isTarget = id && (view.board.items[id]?.kind === 'note' || mode.part === 'title');
+      if (isTarget && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
+        lastTap = { id: null, time: 0 };
+        view.startRename(id);
+      } else {
+        lastTap = { id, time: now };
+      }
+    } else if (mode.kind === 'drag') {
+      const id = mode.id;
+      view.setHeld(null);
+      view.setDropTarget(null);
+      if (finished) {
+        reparent(view.board, id);
+        view.commit(id);
+      }
+    } else if (mode.kind === 'resize') {
+      const id = mode.id;
+      view.setHeld(null);
+      view.commit(id);
+    } else if (mode.kind === 'draw') {
+      view.showRubber(null);
+      if (finished) {
+        const a = screenToWorld(view.camera, Math.min(mode.startX, mode.curX), Math.min(mode.startY, mode.curY));
+        const w = Math.abs(mode.curX - mode.startX) / view.camera.zoom;
+        const h = Math.abs(mode.curY - mode.startY) / view.camera.zoom;
+        const bucket = view.createBucket(a.x, a.y, w, h);
+        view.setDrawMode(false);
+        view.startRename(bucket.id);
+      }
     }
-    endDrag();
 
     if (mode.kind === 'pinch' && pointers.size === 1) {
-      // Carry on as a pan with the finger that is left. This is never a tap.
+      // Carry on as a pan with the finger that is left. Never a tap.
       const [rest] = [...pointers.values()];
       mode = { kind: 'pan', lastX: rest.x, lastY: rest.y };
-    } else if (pointers.size === 0) {
-      mode = { kind: 'none' };
-    } else if (mode.kind !== 'pinch') {
+    } else if (pointers.size === 0 || mode.kind !== 'pinch') {
       mode = { kind: 'none' };
     }
   }
@@ -143,11 +219,51 @@ export function attachInput(view: View, onSelect: (id: Id | null) => void): () =
     setCamera(zoomAt(view.camera, e.clientX - r.left, e.clientY - r.top, z));
   }
 
+  function onKey(e: KeyboardEvent): void {
+    if (isTextTarget(e.target)) return;
+    if (e.key === 'Escape') {
+      if (view.drawMode) view.setDrawMode(false);
+      if (mode.kind === 'draw') {
+        view.showRubber(null);
+        mode = { kind: 'none' };
+      }
+      return;
+    }
+    const id = view.getSelected();
+    const item = id ? view.board.items[id] : null;
+    if (!id || !item) return;
+    const arrows: Record<string, [number, number]> = {
+      ArrowLeft: [-KEY_STEP, 0],
+      ArrowRight: [KEY_STEP, 0],
+      ArrowUp: [0, -KEY_STEP],
+      ArrowDown: [0, KEY_STEP],
+    };
+    if (arrows[e.key]) {
+      e.preventDefault();
+      moveItem(view.board, id, arrows[e.key][0], arrows[e.key][1]);
+      reparent(view.board, id);
+      view.commit(id);
+    } else if (e.key === 'Enter' || e.key === 'F2') {
+      e.preventDefault();
+      view.startRename(id);
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      view.removeItem(id);
+    }
+  }
+
+  function onFocusIn(e: FocusEvent): void {
+    const id = view.itemIdAt(e.target);
+    if (id && id !== view.getSelected() && !isTextTarget(e.target)) view.setSelected(id);
+  }
+
   root.addEventListener('pointerdown', onDown);
   root.addEventListener('pointermove', onMove);
   root.addEventListener('pointerup', onUp);
   root.addEventListener('pointercancel', onUp);
   root.addEventListener('wheel', onWheel, { passive: false });
+  root.addEventListener('focusin', onFocusIn);
+  window.addEventListener('keydown', onKey);
 
   return () => {
     root.removeEventListener('pointerdown', onDown);
@@ -155,5 +271,7 @@ export function attachInput(view: View, onSelect: (id: Id | null) => void): () =
     root.removeEventListener('pointerup', onUp);
     root.removeEventListener('pointercancel', onUp);
     root.removeEventListener('wheel', onWheel);
+    root.removeEventListener('focusin', onFocusIn);
+    window.removeEventListener('keydown', onKey);
   };
 }

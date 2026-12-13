@@ -1,0 +1,105 @@
+import type { Board, Id, Item } from './types';
+import { childrenOf, depthOf, moveItem } from './model';
+
+export const GAP = 12;
+export const PAD = 16;
+export const HEADER = 32;
+export const MIN_BUCKET_W = 120;
+export const MIN_BUCKET_H = 80;
+
+const EPS = 0.001;
+
+function pinnedSet(board: Board, anchorId?: Id): Set<Id> {
+  const s = new Set<Id>();
+  let cur: Id | null = anchorId && board.items[anchorId] ? anchorId : null;
+  while (cur) {
+    s.add(cur);
+    cur = board.items[cur]?.parent ?? null;
+  }
+  return s;
+}
+
+function pushGroup(board: Board, group: Item[], pinned: Set<Id>): boolean {
+  let changed = false;
+  for (let i = 0; i < group.length; i++) {
+    for (let j = i + 1; j < group.length; j++) {
+      const a = group[i];
+      const b = group[j];
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + GAP;
+      const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + GAP;
+      if (ox <= EPS || oy <= EPS) continue;
+      const aPinned = pinned.has(a.id);
+      const bPinned = pinned.has(b.id);
+      if (aPinned && bPinned) continue;
+      const alongX = ox < oy;
+      const dist = alongX ? ox : oy;
+      const aBefore = alongX ? a.x + a.w / 2 <= b.x + b.w / 2 : a.y + a.h / 2 <= b.y + b.h / 2;
+      const sign = aBefore ? 1 : -1; // direction b moves
+      const move = (item: Item, amount: number) =>
+        alongX ? moveItem(board, item.id, amount, 0) : moveItem(board, item.id, 0, amount);
+      if (aPinned) move(b, sign * dist);
+      else if (bPinned) move(a, -sign * dist);
+      else {
+        move(b, (sign * dist) / 2);
+        move(a, (-sign * dist) / 2);
+      }
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function growBuckets(board: Board): boolean {
+  let changed = false;
+  const buckets = Object.values(board.items)
+    .filter((i) => i.kind === 'bucket')
+    .map((b) => ({ b, d: depthOf(board, b.id) }))
+    .sort((p, q) => q.d - p.d);
+  for (const { b } of buckets) {
+    const kids = childrenOf(board, b.id);
+    if (!kids.length) continue;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const k of kids) {
+      minX = Math.min(minX, k.x);
+      minY = Math.min(minY, k.y);
+      maxX = Math.max(maxX, k.x + k.w);
+      maxY = Math.max(maxY, k.y + k.h);
+    }
+    const needL = minX - PAD;
+    const needT = minY - PAD - HEADER;
+    const needR = maxX + PAD;
+    const needB = maxY + PAD;
+    const l = Math.min(b.x, needL);
+    const t = Math.min(b.y, needT);
+    const r = Math.max(b.x + b.w, needR);
+    const bt = Math.max(b.y + b.h, needB);
+    if (b.x - l > EPS || b.y - t > EPS || r - (b.x + b.w) > EPS || bt - (b.y + b.h) > EPS) {
+      b.x = l;
+      b.y = t;
+      b.w = r - l;
+      b.h = bt - t;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** Grows buckets and pushes overlapping siblings apart. Never changes a parent. */
+export function settle(board: Board, anchorId?: Id): void {
+  const pinned = pinnedSet(board, anchorId);
+  for (let pass = 0; pass < 10; pass++) {
+    let changed = false;
+    const groups = new Map<Id | null, Item[]>();
+    for (const i of Object.values(board.items)) {
+      const g = groups.get(i.parent) ?? [];
+      g.push(i);
+      groups.set(i.parent, g);
+    }
+    for (const g of groups.values()) if (pushGroup(board, g, pinned)) changed = true;
+    if (growBuckets(board)) changed = true;
+    if (!changed) break;
+  }
+}
