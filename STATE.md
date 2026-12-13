@@ -1,9 +1,17 @@
 # STATE
 
 ## Now
-Milestone 2 built in one go (capture bar with bucket picker, details tree, zoom to item). Waiting for the owner to try it on PC and phone.
+Part A of `PLAN-2.md` (layout fixes) is done and verified in Chrome at desktop width (1280x800) and phone width (375x812). Stopping at Stop 1 for the owner to try it before starting Part B (saving and note content).
 
-## Milestone 2 (code written, not yet seen in a browser)
+## Part A (done, verified in browser on 2026-12-13)
+- Isolated board styles under `.board` with `isolation: isolate`, renamed tree bucket rows to `is-bucket`, and moved shell, sidebar, and menu styles into scoped Svelte `<style>` blocks.
+- Replaced `Details.svelte` and the phone bottom sheet with a single collapsible left `Sidebar.svelte` (docked 300px on desktop, slide-in drawer with dim backdrop on phone, persisted in `localStorage` under `tna.ui`, buckets expanded by default).
+- Simplified the top bar to one row (sidebar toggle, New note, Add to picker; 61px tall at 375x812, leaving 751px for the canvas) and moved Draw bucket and Fit all to a bottom-right floating tool cluster.
+- Removed the selected-item bottom strip and replaced it with `Menu.svelte` (opened by right-click on canvas or tree, 500ms touch/pen hold, or Menu/Shift+F10).
+- Guarded canvas keyboard shortcuts against all form controls and UI chrome, read board computed font for `noteWidth`, and updated `flyTo` paddings.
+- Verified in Chrome at 1280x800 and 375x812 with 0 console errors; `test` (28 pass), `check`, and `build` all pass.
+
+## Milestone 2 (code written, first seen in a browser on 2026-12-13)
 - "Add to" picker in the top bar: new notes go into the chosen bucket (placed under its children, bucket grows). It follows the selection.
 - Details panel ("Details" button): left sidebar on desktop, bottom sheet on phone. Canvas is the root, buckets are folders (listed first), notes are files. Chevrons expand and collapse. Filter field. A- and A+ buttons change text size.
 - Tap selects. Double click or double tap zooms the camera to the item (spring). Hold 0.5s renames in place. There is no double click zoom on the canvas itself.

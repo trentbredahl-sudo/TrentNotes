@@ -224,17 +224,20 @@
       y={m.y}
       onClose={() => closeMenu(true)}
       onRename={() => {
+        const id = m.id;
         closeMenu(false);
-        view?.startRename(m.id);
+        view?.startRename(id);
       }}
       onZoom={() => {
+        const id = m.id;
         closeMenu(true);
         if (isPhone()) panelOpen = false;
-        view?.zoomTo(m.id, insets());
+        view?.zoomTo(id, insets());
       }}
       onDelete={() => {
+        const id = m.id;
         closeMenu(false);
-        view?.removeItem(m.id);
+        view?.removeItem(id);
       }}
     />
   {/if}
