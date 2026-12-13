@@ -1,10 +1,10 @@
 # STATE
 
 ## Now
-Plan 3 (Chunks A, B, and C, ending at Stop 3) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 3 for the owner to try the notepad, dropdowns, tables, settings, and Markdown export on PC and phone.
+Plan 4, Chunk A is in progress. TipTap 3 (`3.35.2`) is installed (`@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-list`, where `TaskList` and `TaskItem` come from `@tiptap/extension-list`). With a probe `new Editor(...)`, built JS grew from 141.96 kB (48.82 kB gzip) to 529.88 kB (171.70 kB gzip), a +387.92 kB (+122.88 kB gzip) increase.
 
 ## Next
-The owner tried Plan 3 on 2026-12-13 and is happy with it. Next is `PLAN-4.md`: the notepad becomes one continuous page on TipTap with a Settings button (chunk A, `PLAN-4A.md`), then colours, see-through and a quality-of-life sweep (chunk B, `PLAN-4B.md`). Nothing in Plan 4 is built yet. Start with `PLAN-4A.md` in a fresh session.
+Continue `PLAN-4A.md` (A2 pure ProseMirror conversion, A3 editor, A4 atom nodes, A5 Settings in notepad, A6 cleanup and speed check).
 
 ## Plan 3, Chunk C (done, verified in browser on 2026-12-13)
 - C1: Added pure `src/board/doc.ts` and `tests/doc.test.ts` covering block creation, `ensureDoc`, `isEmptyDoc`, typing markers (`# `, `## `, `### `, `- `, `* `, `[] `, `- [ ] `, `- [x] `), Enter splitting, Backspace start rules, multi-line paste, and table row/column/cell operations with 1-row and 1-column lower limits.
