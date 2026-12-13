@@ -158,6 +158,32 @@ body {
   border-bottom-right-radius: 0;
 }
 
+.board .note .knot {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(var(--hair) * 36);
+  height: calc(var(--hair) * 36);
+  transform: translate(-50%, -50%);
+  align-items: center;
+  justify-content: center;
+  cursor: crosshair;
+}
+
+.board .note.selected .knot {
+  display: flex;
+}
+
+.board .note .knot::after {
+  content: '';
+  width: calc(var(--hair) * 12);
+  height: calc(var(--hair) * 12);
+  border-radius: 50%;
+  background: var(--accent);
+  border: calc(var(--hair) * 2) solid var(--bg);
+}
+
 .board .note.selected,
 .board .bucket.selected {
   box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent);

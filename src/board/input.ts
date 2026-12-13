@@ -3,6 +3,7 @@ import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from '
 import { descendantsOf, moveItem, reparent } from './model';
 import { MIN_BUCKET_H, MIN_BUCKET_W, MIN_NOTE_H, MIN_NOTE_W } from './settle';
 import { snapMove, snapResize, snapStep, snapValue, type Box } from './snap';
+import { nearestNote } from './strings';
 import { dropTargetFor, type View } from './view';
 
 const TAP_SLOP = 5;
@@ -16,7 +17,7 @@ interface Ptr {
   y: number;
 }
 
-type Part = 'title' | 'handle' | null;
+type Part = 'title' | 'handle' | 'knot' | null;
 
 type Mode =
   | { kind: 'none' }
@@ -24,6 +25,7 @@ type Mode =
   | { kind: 'pan'; lastX: number; lastY: number }
   | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number }
   | { kind: 'resize'; id: Id; startX: number; startY: number; w: number; h: number }
+  | { kind: 'string'; from: Id; target: Id | null }
   | { kind: 'draw'; startX: number; startY: number; curX: number; curY: number }
   | { kind: 'pinch'; startCam: Camera; midX: number; midY: number; dist: number };
 
@@ -32,7 +34,7 @@ const isUiTarget = (t: EventTarget | null): boolean => {
   if (!el) return false;
   const tag = el.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return true;
-  return Boolean(el.closest?.('.topbar, .sidebar, .menu, .format, [role="menu"]'));
+  return Boolean(el.closest?.('.topbar, .sidebar, .menu, .format, .link-remove, [role="menu"]'));
 };
 
 export function attachInput(view: View): () => void {
@@ -114,6 +116,7 @@ export function attachInput(view: View): () => void {
       view.setDropTarget(null);
       view.setSnapAid(null);
     }
+    if (mode.kind === 'string') view.setLiveString(null);
     if (mode.kind === 'draw') view.showRubber(null);
   }
 
@@ -136,9 +139,9 @@ export function attachInput(view: View): () => void {
     }
     const id = view.itemIdAt(e.target);
     const raw = view.partAt(e.target);
-    const part: Part = raw === 'title' || raw === 'handle' ? raw : null;
+    const part: Part = raw === 'title' || raw === 'handle' || raw === 'knot' ? raw : null;
     mode = { kind: 'press', id, part, startX: p.x, startY: p.y };
-    if (id && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+    if (id && part !== 'knot' && part !== 'handle' && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
       cancelHold();
       const cx = e.clientX;
       const cy = e.clientY;
@@ -183,7 +186,10 @@ export function attachInput(view: View): () => void {
       if (dist < TAP_SLOP) return;
       cancelHold();
       const item = mode.id ? view.board.items[mode.id] : null;
-      if (item && mode.part === 'handle') {
+      if (item && mode.part === 'knot' && item.kind === 'note') {
+        mode = { kind: 'string', from: item.id, target: null };
+        view.setSelected(item.id);
+      } else if (item && mode.part === 'handle') {
         view.hooks.beforeChange?.();
         mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h };
         view.setSelected(item.id);
@@ -252,6 +258,11 @@ export function attachInput(view: View): () => void {
       }
       if (item.kind === 'note') item.sized = true;
       view.wake(item.id);
+    } else if (mode.kind === 'string') {
+      const worldPt = screenToWorld(view.camera, p.x, p.y);
+      const hit = nearestNote(view.board, worldPt, mode.from, 28 / view.camera.zoom);
+      mode.target = hit ? hit.id : null;
+      view.setLiveString({ from: mode.from, to: worldPt, target: mode.target });
     }
   }
 
@@ -264,20 +275,44 @@ export function attachInput(view: View): () => void {
 
     if (mode.kind === 'press' && finished) {
       const id = mode.id;
-      view.setSelected(id);
-      const now = performance.now();
+      const p = local(e);
       const item = id ? view.board.items[id] : null;
-      const isTarget = Boolean(item && mode.part !== 'handle' && (item.kind === 'note' || mode.part === 'title'));
-      if (isTarget && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
-        lastTap = { id: null, time: 0 };
-        if (item.kind === 'note') {
+      if (!item || item.kind !== 'note') {
+        const hitLink = view.linkAt(p.x, p.y);
+        if (hitLink) {
+          view.setSelected(null);
+          view.setSelectedLink(hitLink);
+          lastTap = { id: null, time: 0 };
+        } else {
+          view.setSelectedLink(null);
+          view.setSelected(id);
+          const now = performance.now();
+          const isTarget = Boolean(item && mode.part === 'title');
+          if (isTarget && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
+            lastTap = { id: null, time: 0 };
+            view.startRename(item.id);
+          } else {
+            lastTap = { id, time: now };
+          }
+        }
+      } else {
+        view.setSelectedLink(null);
+        view.setSelected(id);
+        const now = performance.now();
+        const isTarget = mode.part !== 'handle' && mode.part !== 'knot';
+        if (isTarget && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
+          lastTap = { id: null, time: 0 };
           if (item.mode === 'pad') view.startEdit(item.id);
           else view.hooks.openNote?.(item.id);
         } else {
-          view.startRename(item.id);
+          lastTap = { id, time: now };
         }
-      } else {
-        lastTap = { id, time: now };
+      }
+    } else if (mode.kind === 'string') {
+      const { from, target } = mode;
+      view.setLiveString(null);
+      if (finished && target) {
+        view.addLink(from, target);
       }
     } else if (mode.kind === 'drag') {
       const id = mode.id;
@@ -327,7 +362,20 @@ export function attachInput(view: View): () => void {
         view.showRubber(null);
         mode = { kind: 'none' };
       }
+      if (mode.kind === 'string') {
+        view.setLiveString(null);
+        mode = { kind: 'none' };
+      }
+      if (view.getSelectedLink()) view.setSelectedLink(null);
       return;
+    }
+    if (e.key === 'Delete') {
+      const selLink = view.getSelectedLink();
+      if (selLink) {
+        e.preventDefault();
+        view.removeLink(selLink);
+        return;
+      }
     }
     const id = view.getSelected();
     const item = id ? view.board.items[id] : null;

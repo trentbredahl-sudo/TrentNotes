@@ -55,6 +55,7 @@
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let openNoteId = $state<string | null>(null);
   let formatOpen = $state(false);
+  let selectedLink = $state<{ id: string; x: number; y: number } | null>(null);
   let menu = $state<{
     id: string;
     kind: 'note' | 'bucket';
@@ -263,6 +264,9 @@
     view.hooks.openNote = (id) => openNote(id);
     view.hooks.drawMode = (on) => (drawing = on);
     view.hooks.menu = openMenu;
+    view.hooks.linkSelected = (id, x, y) => {
+      selectedLink = id ? { id, x, y } : null;
+    };
     view.hooks.cameraMove = () => {
       closeMenu(false);
       scheduleSave(false, true);
@@ -587,6 +591,20 @@
       }}
     />
   {/if}
+  {#if selectedLink}
+    {@const sl = selectedLink}
+    <button
+      type="button"
+      class="link-remove"
+      style:left="{Math.max(80, Math.min(sl.x, window.innerWidth - 80))}px"
+      style:top="{Math.max(barHeight + 28, Math.min(sl.y, window.innerHeight - 36))}px"
+      onclick={() => {
+        const id = sl.id;
+        selectedLink = null;
+        view?.removeLink(id);
+      }}
+    >Remove string</button>
+  {/if}
   {#if formatOpen && selectedNote}
     {@const fn = selectedNote}
     <Format
@@ -803,6 +821,31 @@
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .link-remove {
+    position: fixed;
+    transform: translate(-50%, -50%);
+    min-height: 44px;
+    padding: 0 14px;
+    background: var(--bar);
+    color: #ff9b9b;
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    z-index: 40;
+  }
+
+  .link-remove:hover {
+    background: var(--note);
+  }
+
+  .link-remove:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   @media (max-width: 700px) {

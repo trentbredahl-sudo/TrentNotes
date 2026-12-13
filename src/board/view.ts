@@ -1,11 +1,11 @@
 import type { Board, Camera, Face, Id, Item, Line, Link } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
-import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState } from './overlay';
+import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
 import { snapStep, snapValue, type Box, type GuideLine } from './snap';
 import { addLink as addLinkToBoard, liveLinks, removeLink as removeLinkFromBoard } from './links';
-import { edgePoint, restPoint } from './strings';
-import { fitCamera, worldToScreen } from './camera';
+import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, type Pt } from './strings';
+import { fitCamera, screenToWorld, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { faceOf, setFace as applyFacePatch } from './face';
@@ -40,6 +40,7 @@ export interface Hooks {
   openNote?: (id: Id) => void;
   drawMode?: (on: boolean) => void;
   menu?: (id: Id, screenX: number, screenY: number) => void;
+  linkSelected?: (id: Id | null, screenX: number, screenY: number) => void;
   cameraMove?: () => void;
 }
 
@@ -68,6 +69,10 @@ export interface View {
   setDrawMode(on: boolean): void;
   setSnap(on: boolean): void;
   setSnapAid(aid: { id: Id; lines: GuideLine[] } | null): void;
+  setLiveString(live: { from: Id; to: Pt; target: Id | null } | null): void;
+  linkAt(screenX: number, screenY: number): Id | null;
+  setSelectedLink(id: Id | null): void;
+  getSelectedLink(): Id | null;
   addLink(a: Id, b: Id): Link | null;
   removeLink(id: Id): void;
   showRubber(r: { x: number; y: number; w: number; h: number } | null): void;
@@ -144,6 +149,9 @@ export function createView(
   let aidStart = 0;
   let aidDirty = false;
   let stringsAwake = false;
+  let selectedLinkId: Id | null = null;
+  let liveString: { from: Id; to: Pt; target: Id | null } | null = null;
+  let liveSim: { cx: number; cy: number; vx: number; vy: number } | null = null;
   const stringSim = new Map<Id, { cx: number; cy: number; vx: number; vy: number; moving: boolean }>();
   const ctx = canvas.getContext('2d')!;
   const overlayCtx = overlay.getContext('2d')!;
@@ -184,7 +192,10 @@ export function createView(
       const handle = document.createElement('div');
       handle.className = 'handle';
       handle.dataset.part = 'handle';
-      el.append(face, handle);
+      const knot = document.createElement('div');
+      knot.className = 'knot';
+      knot.dataset.part = 'knot';
+      el.append(face, handle, knot);
     } else {
       el.className = 'bucket';
       const title = document.createElement('div');
@@ -313,7 +324,7 @@ export function createView(
   function frame(now: number): void {
     raf = requestAnimationFrame(frame);
     const overlayAnimating = aidMode === 'reveal' || aidMode === 'fade';
-    if (!awake && !camDirty && !fit && !overlayAnimating && !aidDirty && !stringsAwake) {
+    if (!awake && !camDirty && !fit && !overlayAnimating && !aidDirty && !stringsAwake && !liveString) {
       last = now;
       return;
     }
@@ -435,13 +446,63 @@ export function createView(
         anyStringUpdated = true;
       }
     }
+    // Step live string control point if dragging a string.
+    let liveDrawn: DrawnString | null = null;
+    const receptionDots: ReceptionDot[] = [];
+    if (liveString) {
+      const fromD = drawn.get(liveString.from);
+      if (fromD) {
+        const targetD = liveString.target ? drawn.get(liveString.target) : undefined;
+        const endPt = targetD ? closestBoxPoint(targetD, liveString.to) : liveString.to;
+        const pa = edgePoint(fromD, false, endPt);
+        const targetMid = restPoint(pa, endPt);
+        if (!liveSim) {
+          liveSim = { cx: targetMid.x, cy: targetMid.y, vx: 0, vy: 0 };
+        } else if (snap) {
+          liveSim.cx = targetMid.x;
+          liveSim.cy = targetMid.y;
+          liveSim.vx = 0;
+          liveSim.vy = 0;
+        } else {
+          [liveSim.cx, liveSim.vx] = springStep(liveSim.cx, liveSim.vx, targetMid.x, STRING_SPRING, dt);
+          [liveSim.cy, liveSim.vy] = springStep(liveSim.cy, liveSim.vy, targetMid.y, STRING_SPRING, dt);
+          if (!atRest(liveSim.cx, liveSim.vx, targetMid.x) || !atRest(liveSim.cy, liveSim.vy, targetMid.y)) {
+            anyStringMoving = true;
+          }
+        }
+        liveDrawn = {
+          a: pa,
+          c: { x: liveSim.cx, y: liveSim.cy },
+          b: endPt,
+          selected: Boolean(targetD),
+        };
+        const maxRange = 160 / camera.zoom;
+        for (const it of Object.values(board.items)) {
+          if (it.kind !== 'note' || it.id === liveString.from) continue;
+          const d = drawn.get(it.id);
+          const box: Box = d ? { x: d.x, y: d.y, w: d.w, h: d.h } : it;
+          const cp = closestBoxPoint(box, liveString.to);
+          const dist = Math.hypot(liveString.to.x - cp.x, liveString.to.y - cp.y);
+          if (dist <= maxRange) {
+            const frac = 1 - dist / maxRange;
+            receptionDots.push({
+              x: cp.x,
+              y: cp.y,
+              radius: 3 + 6 * frac,
+              active: it.id === liveString.target,
+            });
+          }
+        }
+        anyStringUpdated = true;
+      }
+    }
     stringsAwake = anyStringMoving;
 
     const shouldDrawOverlay =
       aidDirty ||
       overlayAnimating ||
       anyStringUpdated ||
-      (cameraMoved && (aidMode !== 'idle' || stringSim.size > 0)) ||
+      (cameraMoved && (aidMode !== 'idle' || stringSim.size > 0 || Boolean(liveString))) ||
       (anyItemUpdated && aidMode !== 'idle');
 
     if (shouldDrawOverlay) {
@@ -481,11 +542,17 @@ export function createView(
           if (!sim) continue;
           const ends = linkEndpoints(l.a, l.b);
           if (!ends) continue;
-          drawnStrings.push({ a: ends.pa, c: { x: sim.cx, y: sim.cy }, b: ends.pb });
+          drawnStrings.push({
+            a: ends.pa,
+            c: { x: sim.cx, y: sim.cy },
+            b: ends.pb,
+            selected: l.id === selectedLinkId,
+          });
         }
       }
+      if (liveDrawn) drawnStrings.push(liveDrawn);
 
-      drawOverlay(overlayCtx, camera, width, height, dpr, overlayColors, overlayState, drawnStrings);
+      drawOverlay(overlayCtx, camera, width, height, dpr, overlayColors, overlayState, drawnStrings, receptionDots);
       aidDirty = false;
     }
     awake = anyMoving;
@@ -506,7 +573,31 @@ export function createView(
     hooks.change?.();
   }
 
+  function setSelectedLink(id: Id | null): void {
+    if (id && !stringSim.has(id)) id = null;
+    if (selectedLinkId === id && !id) return;
+    selectedLinkId = id;
+    aidDirty = true;
+    if (id) {
+      const link = board.links.find((l) => l.id === id);
+      const sim = stringSim.get(id);
+      const ends = link ? linkEndpoints(link.a, link.b) : null;
+      if (sim && ends) {
+        const mid = curveMidpoint(ends.pa, { x: sim.cx, y: sim.cy }, ends.pb);
+        const s = worldToScreen(camera, mid.x, mid.y);
+        const r = root.getBoundingClientRect();
+        hooks.linkSelected?.(id, r.left + s.x, r.top + s.y);
+      } else {
+        selectedLinkId = null;
+        hooks.linkSelected?.(null, 0, 0);
+      }
+    } else {
+      hooks.linkSelected?.(null, 0, 0);
+    }
+  }
+
   function setSelected(id: Id | null): void {
+    if (id && selectedLinkId) setSelectedLink(null);
     const prev = selectedId;
     if (prev && prev !== id) {
       const pd = drawn.get(prev);
@@ -819,7 +910,10 @@ export function createView(
         const d = snapAid ? drawn.get(snapAid.id) : undefined;
         if (d) lastAidBox = { x: d.x, y: d.y, w: d.w, h: d.h };
         lastAidLines = snapAid?.lines ?? [];
-        snapAid = null;
+        if (selectedLinkId) setSelectedLink(null);
+      liveString = null;
+      liveSim = null;
+      snapAid = null;
         if (reduceMotion() || !lastAidBox) {
           aidMode = 'idle';
           lastAidBox = null;
@@ -832,6 +926,37 @@ export function createView(
         }
       }
     },
+    setLiveString(live) {
+      if (live) {
+        liveString = live;
+        aidDirty = true;
+      } else if (liveString !== null) {
+        liveString = null;
+        liveSim = null;
+        aidDirty = true;
+      }
+    },
+    linkAt(screenX, screenY) {
+      if (stringSim.size === 0) return null;
+      const wp = screenToWorld(camera, screenX, screenY);
+      const tol = 10 / camera.zoom;
+      let bestId: Id | null = null;
+      let bestDist = Infinity;
+      for (const l of board.links) {
+        const sim = stringSim.get(l.id);
+        if (!sim) continue;
+        const ends = linkEndpoints(l.a, l.b);
+        if (!ends) continue;
+        const d = distToString(wp, ends.pa, { x: sim.cx, y: sim.cy }, ends.pb);
+        if (d <= tol && d < bestDist) {
+          bestDist = d;
+          bestId = l.id;
+        }
+      }
+      return bestId;
+    },
+    setSelectedLink,
+    getSelectedLink: () => selectedLinkId,
     addLink(a, b) {
       if (a === b) return null;
       const ia = board.items[a];
@@ -849,6 +974,7 @@ export function createView(
       if (!board.links.some((l) => l.id === id)) return;
       hooks.beforeChange?.();
       removeLinkFromBoard(board, id);
+      if (selectedLinkId === id) setSelectedLink(null);
       syncStrings();
       emit();
     },
@@ -958,6 +1084,9 @@ export function createView(
       }
       if (heldId && !board.items[heldId]) heldId = null;
       if (dropId && !board.items[dropId]) dropId = null;
+      if (selectedLinkId) setSelectedLink(null);
+      liveString = null;
+      liveSim = null;
       snapAid = null;
       aidMode = 'idle';
       lastAidBox = null;
@@ -973,6 +1102,7 @@ export function createView(
       // Called when the owner moves the camera by hand. That cancels a Fit all in flight.
       fit = null;
       camDirty = true;
+      if (selectedLinkId) setSelectedLink(null);
       hooks.cameraMove?.();
     },
     size: () => ({ width, height }),
