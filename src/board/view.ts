@@ -2,7 +2,8 @@ import type { Board, Camera, Id, Item } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { fitCamera, worldToScreen } from './camera';
-import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, removeItem, reparent } from './model';
+import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, reparent } from './model';
+import { emptyTrash, restoreItem, trashItem } from './trash';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
@@ -30,6 +31,7 @@ export interface Insets {
 export interface Hooks {
   change?: () => void;
   beforeChange?: (tag?: string) => void;
+  deleted?: (title: string) => void;
   drawMode?: (on: boolean) => void;
   menu?: (id: Id, screenX: number, screenY: number) => void;
   cameraMove?: () => void;
@@ -44,6 +46,8 @@ export interface View {
   addNote(title: string, parentId?: Id | null): Item;
   createBucket(x: number, y: number, w: number, h: number): Item;
   removeItem(id: Id): void;
+  restoreTrash(index: number): Item | null;
+  emptyTrash(): void;
   startRename(id: Id): void;
   commit(anchorId?: Id): void;
   itemIdAt(target: EventTarget | null): Id | null;
@@ -441,11 +445,27 @@ export function createView(
       const d = drawn.get(id);
       if (!d) return;
       hooks.beforeChange?.();
-      removeItem(board, id);
+      const removed = trashItem(board, id);
       d.el.remove();
       drawn.delete(id);
       if (selectedId === id) setSelected(null);
       commit();
+      if (removed) hooks.deleted?.(removed.title);
+    },
+    restoreTrash(index) {
+      hooks.beforeChange?.();
+      const item = restoreItem(board, index);
+      if (!item) return null;
+      if (!drawn.has(item.id)) drawn.set(item.id, makeEl(item));
+      setSelected(item.id);
+      restack();
+      wake();
+      emit();
+      return item;
+    },
+    emptyTrash() {
+      emptyTrash(board);
+      emit();
     },
     startRename,
     commit,

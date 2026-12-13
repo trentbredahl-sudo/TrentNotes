@@ -1,9 +1,16 @@
 <script lang="ts">
   import type { Row } from './board/tree';
 
+  export interface TrashView {
+    index: number;
+    title: string;
+    where: string;
+  }
+
   interface Props {
     open: boolean;
     rows: Row[];
+    trash: TrashView[];
     selectedId: string | null;
     fontSize: number;
     filter: string;
@@ -13,6 +20,8 @@
     onClose: () => void;
     onUndo: () => void;
     onRedo: () => void;
+    onRestore: (index: number) => void;
+    onEmptyTrash: () => void;
     onToggle: (id: string) => void;
     onSelect: (id: string) => void;
     onZoom: (id: string) => void;
@@ -24,6 +33,7 @@
   let {
     open,
     rows,
+    trash,
     selectedId,
     fontSize,
     filter = $bindable(''),
@@ -33,6 +43,8 @@
     onClose,
     onUndo,
     onRedo,
+    onRestore,
+    onEmptyTrash,
     onToggle,
     onSelect,
     onZoom,
@@ -43,6 +55,8 @@
 
   const HOLD_MS = 500;
   const DOUBLE_MS = 350;
+  let tab = $state<'tree' | 'bin'>('tree');
+  let confirmEmpty = $state(false);
   let renamingId = $state<string | null>(null);
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let holdStart = { x: 0, y: 0 };
@@ -127,76 +141,112 @@
     <button type="button" onclick={onUndo} disabled={!canUndo}>Undo</button>
     <button type="button" onclick={onRedo} disabled={!canRedo}>Redo</button>
   </div>
-  <div class="sidebar-head">
-    <label class="sr-only" for="tree-filter">Filter</label>
-    <input
-      id="tree-filter"
-      type="search"
-      placeholder="Filter notes and buckets"
-      autocomplete="off"
-      bind:value={filter}
-    />
-    <button type="button" aria-label="Smaller text" onclick={() => onFont(-2)} disabled={fontSize <= 12}>A-</button>
-    <button type="button" aria-label="Larger text" onclick={() => onFont(2)} disabled={fontSize >= 28}>A+</button>
-  </div>
-  <div class="tree" role="tree" aria-label="Canvas contents">
-    {#each rows as row (row.id)}
-      <div
-        class="row"
-        class:selected={row.id === selectedId}
-        class:is-bucket={row.kind === 'bucket'}
-        style:padding-left="{row.depth * 1.1 + 0.4}em"
-        data-row={row.id}
-        role="treeitem"
-        aria-selected={row.id === selectedId}
-        aria-expanded={row.hasChildren ? row.open : undefined}
-        aria-level={row.depth + 1}
-      >
-        {#if row.hasChildren}
-          <button
-            type="button"
-            class="chev"
-            class:open={row.open}
-            aria-label={row.open ? `Collapse ${row.title}` : `Expand ${row.title}`}
-            onclick={() => onToggle(row.id)}
-          ><span></span></button>
-        {:else}
-          <span class="chev-space"></span>
-        {/if}
-        {#if renamingId === row.id}
-          <input
-            class="row-edit"
-            type="text"
-            value={row.title}
-            aria-label="Rename"
-            use:focusSelect
-            onkeydown={(e) => {
-              if (e.key === 'Enter') finishRename(row.id, e.currentTarget.value, true);
-              else if (e.key === 'Escape') finishRename(row.id, '', false);
-            }}
-            onblur={(e) => finishRename(row.id, e.currentTarget.value, true)}
-          />
-        {:else}
-          <button
-            type="button"
-            class="row-main"
-            onpointerdown={(e) => down(e, row.id)}
-            onpointermove={move}
-            onpointerup={cancelHold}
-            onpointercancel={cancelHold}
-            onpointerleave={cancelHold}
-            oncontextmenu={(e) => contextMenu(e, row.id)}
-            onclick={() => click(row.id)}
-          >{row.title}</button>
-        {/if}
+  {#if tab === 'tree'}
+    <div class="sidebar-head">
+      <label class="sr-only" for="tree-filter">Filter</label>
+      <input
+        id="tree-filter"
+        type="search"
+        placeholder="Filter notes and buckets"
+        autocomplete="off"
+        bind:value={filter}
+      />
+      <button type="button" aria-label="Smaller text" onclick={() => onFont(-2)} disabled={fontSize <= 12}>A-</button>
+      <button type="button" aria-label="Larger text" onclick={() => onFont(2)} disabled={fontSize >= 28}>A+</button>
+    </div>
+    <div class="tree" role="tree" aria-label="Canvas contents">
+      {#each rows as row (row.id)}
+        <div
+          class="row"
+          class:selected={row.id === selectedId}
+          class:is-bucket={row.kind === 'bucket'}
+          style:padding-left="{row.depth * 1.1 + 0.4}em"
+          data-row={row.id}
+          role="treeitem"
+          aria-selected={row.id === selectedId}
+          aria-expanded={row.hasChildren ? row.open : undefined}
+          aria-level={row.depth + 1}
+        >
+          {#if row.hasChildren}
+            <button
+              type="button"
+              class="chev"
+              class:open={row.open}
+              aria-label={row.open ? `Collapse ${row.title}` : `Expand ${row.title}`}
+              onclick={() => onToggle(row.id)}
+            ><span></span></button>
+          {:else}
+            <span class="chev-space"></span>
+          {/if}
+          {#if renamingId === row.id}
+            <input
+              class="row-edit"
+              type="text"
+              value={row.title}
+              aria-label="Rename"
+              use:focusSelect
+              onkeydown={(e) => {
+                if (e.key === 'Enter') finishRename(row.id, e.currentTarget.value, true);
+                else if (e.key === 'Escape') finishRename(row.id, '', false);
+              }}
+              onblur={(e) => finishRename(row.id, e.currentTarget.value, true)}
+            />
+          {:else}
+            <button
+              type="button"
+              class="row-main"
+              onpointerdown={(e) => down(e, row.id)}
+              onpointermove={move}
+              onpointerup={cancelHold}
+              onpointercancel={cancelHold}
+              onpointerleave={cancelHold}
+              oncontextmenu={(e) => contextMenu(e, row.id)}
+              onclick={() => click(row.id)}
+            >{row.title}</button>
+          {/if}
+        </div>
+      {:else}
+        <p class="empty">
+          {filter.trim() ? `Nothing matches "${filter.trim()}". Clear the filter to see everything.` : 'The canvas is empty. Add a note from the top bar.'}
+        </p>
+      {/each}
+    </div>
+    <div class="sidebar-foot">
+      <button type="button" class="bin-trigger" onclick={() => { tab = 'bin'; confirmEmpty = false; }}>
+        Recycle bin ({trash.length})
+      </button>
+      <p class="hint">Double click to zoom to an item. Hold to rename.</p>
+    </div>
+  {:else}
+    <div class="bin-head">
+      <button type="button" onclick={() => { tab = 'tree'; confirmEmpty = false; }}>Back to list</button>
+      <button type="button" class="danger-btn" disabled={trash.length === 0} onclick={() => (confirmEmpty = true)}>
+        Empty bin
+      </button>
+    </div>
+    {#if confirmEmpty}
+      <div class="confirm-box">
+        <p>Empty the bin? This cannot be undone.</p>
+        <div class="confirm-actions">
+          <button type="button" class="danger-btn" onclick={() => { confirmEmpty = false; onEmptyTrash(); }}>Empty</button>
+          <button type="button" onclick={() => (confirmEmpty = false)}>Cancel</button>
+        </div>
       </div>
-    {:else}
-      <p class="empty">
-        {filter.trim() ? `Nothing matches "${filter.trim()}". Clear the filter to see everything.` : 'The canvas is empty. Add a note from the top bar.'}
-      </p>
-    {/each}
-  </div>
-  <p class="hint">Double click to zoom to an item. Hold to rename.</p>
+    {/if}
+    <div class="bin-list">
+      {#each trash as entry (entry.index)}
+        <div class="bin-row">
+          <div class="bin-info">
+            <div class="bin-title">{entry.title}</div>
+            <div class="bin-where">{entry.where}</div>
+          </div>
+          <button type="button" onclick={() => onRestore(entry.index)}>Restore</button>
+        </div>
+      {:else}
+        <p class="empty">The bin is empty. Deleted notes and buckets show up here.</p>
+      {/each}
+    </div>
+  {/if}
 </aside>
 
 <style>
@@ -402,6 +452,110 @@
   .hint {
     border-top: 1px solid var(--bar-border);
     font-size: 13px;
+  }
+
+  .sidebar-foot {
+    border-top: 1px solid var(--bar-border);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bin-trigger {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .bin-trigger:hover {
+    background: #262a30;
+  }
+
+  .bin-head {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid var(--bar-border);
+  }
+
+  .bin-head button,
+  .confirm-actions button,
+  .bin-row button {
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--note);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .bin-head button {
+    flex: 1;
+  }
+
+  .bin-head button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .danger-btn {
+    color: #ff9b9b;
+  }
+
+  .confirm-box {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--bar-border);
+    background: var(--bg);
+  }
+
+  .confirm-box p {
+    margin: 0 0 8px;
+  }
+
+  .confirm-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .bin-list {
+    flex: 1;
+    overflow: auto;
+    padding: 4px 0;
+  }
+
+  .bin-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--bar-border);
+  }
+
+  .bin-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bin-title {
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .bin-where {
+    font-size: 13px;
+    color: var(--text-dim);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   @media (pointer: coarse) {

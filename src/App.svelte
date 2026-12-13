@@ -46,6 +46,8 @@
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let menu = $state<{ id: string; title: string; path: string; x: number; y: number } | null>(null);
   let notice = $state<string | null>(null);
+  let deleteToast = $state<string | null>(null);
+  let deleteTimer: ReturnType<typeof setTimeout> | undefined;
   let canUndo = $state(false);
   let canRedo = $state(false);
   let lastSelId: string | null = null;
@@ -90,6 +92,23 @@
   const options = $derived.by(() => {
     version;
     return view ? bucketOptions(view.board) : [];
+  });
+  const trashList = $derived.by(() => {
+    version;
+    if (!view) return [];
+    return view.board.trash.map((entry, index) => {
+      const pId = entry.item.parent;
+      let where = 'Top level';
+      if (pId) {
+        const parent = view!.board.items[pId];
+        if (parent) {
+          where = [...pathOf(view!.board, parent.id), parent.title].join(' > ');
+        } else {
+          where = 'Former bucket';
+        }
+      }
+      return { index, title: entry.item.title, where };
+    });
   });
 
   function refresh() {
@@ -169,6 +188,13 @@
       if (!view) return;
       history.push(view.board, tag);
       syncHistory();
+    };
+    view.hooks.deleted = (title) => {
+      deleteToast = `Deleted "${title}".`;
+      clearTimeout(deleteTimer);
+      deleteTimer = setTimeout(() => {
+        deleteToast = null;
+      }, 6000);
     };
     view.hooks.change = () => {
       refresh();
@@ -270,6 +296,18 @@
       <span>{notice}</span>
       <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
+  {:else if deleteToast}
+    <div class="notice" role="status">
+      <span>{deleteToast}</span>
+      <button
+        type="button"
+        onclick={() => {
+          deleteToast = null;
+          clearTimeout(deleteTimer);
+          doUndo();
+        }}
+      >Undo</button>
+    </div>
   {/if}
 </div>
   <form class="topbar" onsubmit={addNote} bind:clientHeight={barHeight}>
@@ -291,6 +329,18 @@
       <span>{notice}</span>
       <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
+  {:else if deleteToast}
+    <div class="notice" role="status">
+      <span>{deleteToast}</span>
+      <button
+        type="button"
+        onclick={() => {
+          deleteToast = null;
+          clearTimeout(deleteTimer);
+          doUndo();
+        }}
+      >Undo</button>
+    </div>
   {/if}
 </div>
     <div class="field">
@@ -306,6 +356,18 @@
       <span>{notice}</span>
       <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
+  {:else if deleteToast}
+    <div class="notice" role="status">
+      <span>{deleteToast}</span>
+      <button
+        type="button"
+        onclick={() => {
+          deleteToast = null;
+          clearTimeout(deleteTimer);
+          doUndo();
+        }}
+      >Undo</button>
+    </div>
   {/if}
 </div>
   </form>
@@ -317,11 +379,24 @@
       <span>{notice}</span>
       <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
+  {:else if deleteToast}
+    <div class="notice" role="status">
+      <span>{deleteToast}</span>
+      <button
+        type="button"
+        onclick={() => {
+          deleteToast = null;
+          clearTimeout(deleteTimer);
+          doUndo();
+        }}
+      >Undo</button>
+    </div>
   {/if}
 </div>
   <Sidebar
     open={panelOpen}
     {rows}
+    trash={trashList}
     selectedId={sel?.id ?? null}
     {fontSize}
     {canUndo}
@@ -331,6 +406,8 @@
     onClose={() => (panelOpen = false)}
     onUndo={doUndo}
     onRedo={doRedo}
+    onRestore={(idx) => view?.restoreTrash(idx)}
+    onEmptyTrash={() => view?.emptyTrash()}
     onToggle={toggleRow}
     onSelect={(id) => view?.setSelected(id)}
     onZoom={zoomFromTree}
@@ -368,6 +445,18 @@
     <div class="notice" role="status">
       <span>{notice}</span>
       <button type="button" onclick={() => (notice = null)}>Dismiss</button>
+    </div>
+  {:else if deleteToast}
+    <div class="notice" role="status">
+      <span>{deleteToast}</span>
+      <button
+        type="button"
+        onclick={() => {
+          deleteToast = null;
+          clearTimeout(deleteTimer);
+          doUndo();
+        }}
+      >Undo</button>
     </div>
   {/if}
 </div>
