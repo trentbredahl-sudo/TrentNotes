@@ -2,7 +2,7 @@
   import { onMount, tick as svelteTick } from 'svelte';
   import { createView, type Insets, type View } from './board/view';
   import { attachInput } from './board/input';
-  import { pathOf } from './board/model';
+  import { labelOf, pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
   import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY, validateBoard } from './board/storage';
   import { stressBoard } from './board/stress';
@@ -16,8 +16,8 @@
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
 
-  function loadUi(): { open: boolean; fontSize: number; snap: boolean } {
-    const fallback = { open: !isPhone(), fontSize: 15, snap: true };
+  function loadUi(): { open: boolean; fontSize: number; snap: boolean; kind: 'portal' | 'pad' } {
+    const fallback = { open: !isPhone(), fontSize: 15, snap: true, kind: 'portal' as const };
     try {
       const raw = localStorage.getItem(UI_KEY);
       if (!raw) return fallback;
@@ -29,6 +29,7 @@
             ? Math.min(28, Math.max(12, parsed.fontSize))
             : fallback.fontSize,
         snap: typeof parsed?.snap === 'boolean' ? parsed.snap : fallback.snap,
+        kind: parsed?.kind === 'pad' ? 'pad' : 'portal',
       };
     } catch {
       return fallback;
@@ -44,6 +45,7 @@
   let target = $state('');
   let drawing = $state(false);
   let snapOn = $state(initialUi.snap);
+  let addKind = $state<'portal' | 'pad'>(initialUi.kind);
   let panelOpen = $state(initialUi.open);
   let fontSize = $state(initialUi.fontSize);
   let filter = $state('');
@@ -56,6 +58,7 @@
   let menu = $state<{
     id: string;
     kind: 'note' | 'bucket';
+    mode: 'portal' | 'pad';
     sized: boolean;
     title: string;
     path: string;
@@ -96,7 +99,7 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ open: panelOpen, fontSize, snap: snapOn }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: panelOpen, fontSize, snap: snapOn, kind: addKind }));
     } catch {
       // Ignore storage errors for UI prefs.
     }
@@ -114,7 +117,7 @@
     version;
     if (!view || !openNoteId) return null;
     const item = view.board.items[openNoteId];
-    if (!item || item.kind !== 'note') return null;
+    if (!item || item.kind !== 'note' || item.mode === 'pad') return null;
     const path = pathOf(view.board, item.id);
     return {
       id: item.id,
@@ -162,7 +165,7 @@
           where = 'Former bucket';
         }
       }
-      return { index, title: entry.item.title, where };
+      return { index, title: labelOf(entry.item), where };
     });
   });
 
@@ -178,7 +181,7 @@
     }
     if (menu && menu.id !== item.id) menu = null;
     const path = pathOf(view.board, item.id);
-    sel = { id: item.id, title: item.title, path: path.length ? path.join(' > ') : 'Top level' };
+    sel = { id: item.id, title: labelOf(item), path: path.length ? path.join(' > ') : 'Top level' };
     if (item.id !== lastSelId) {
       lastSelId = item.id;
       // Follow the selection: the picker points at the bucket it sits in, and the tree reveals it.
@@ -308,13 +311,20 @@
     };
   });
 
-  function addNote(e: SubmitEvent) {
-    e.preventDefault();
+  function submitNote(mode: 'portal' | 'pad') {
     const title = draft.trim();
     if (!title || !view) return;
+    addKind = mode;
     const parent = target && view.board.items[target] ? target : null;
-    view.addNote(title, parent);
+    view.addNote(title, parent, mode);
     draft = '';
+  }
+
+  function addNote(e: SubmitEvent) {
+    e.preventDefault();
+    const submitter = e.submitter as HTMLButtonElement | null;
+    const mode = submitter?.value === 'pad' ? 'pad' : submitter?.value === 'portal' ? 'portal' : addKind;
+    submitNote(mode);
   }
 
   function toggleRow(id: string) {
@@ -374,7 +384,7 @@
   function openNote(id: string) {
     if (!view) return;
     const item = view.board.items[id];
-    if (!item || item.kind !== 'note') return;
+    if (!item || item.kind !== 'note' || item.mode === 'pad') return;
     openNoteId = id;
     panelOpen = true;
     view.setSelected(id);
@@ -388,8 +398,9 @@
     menu = {
       id: item.id,
       kind: item.kind,
+      mode: item.mode === 'pad' ? 'pad' : 'portal',
       sized: Boolean(item.sized),
-      title: item.title,
+      title: labelOf(item),
       path: path.length ? path.join(' > ') : 'Top level',
       x,
       y,
@@ -419,8 +430,35 @@
     </button>
     <div class="field grow">
       <label for="new-note">New note</label>
-      <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
-      <button type="submit" class="add-btn" disabled={!draft.trim()}>Add</button>
+      <input
+        id="new-note"
+        type="text"
+        placeholder="Type a note, press Enter"
+        autocomplete="off"
+        bind:value={draft}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            submitNote(addKind);
+          }
+        }}
+      />
+      <button
+        type="submit"
+        name="kind"
+        value="portal"
+        class="add-btn"
+        class:primary={addKind === 'portal'}
+        disabled={!draft.trim()}
+      >Portal</button>
+      <button
+        type="submit"
+        name="kind"
+        value="pad"
+        class="add-btn"
+        class:primary={addKind === 'pad'}
+        disabled={!draft.trim()}
+      >Pad</button>
     </div>
     <div class="field">
       <label for="add-to">Add to</label>
@@ -489,11 +527,18 @@
       x={m.x}
       y={m.y}
       onClose={() => closeMenu(true)}
-      onOpen={m.kind === 'note'
+      onOpen={m.kind === 'note' && m.mode === 'portal'
         ? () => {
             const id = m.id;
             closeMenu(false);
             openNote(id);
+          }
+        : undefined}
+      onEditText={m.kind === 'note' && m.mode === 'pad'
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            view?.startEdit(id);
           }
         : undefined}
       onFormat={m.kind === 'note'
@@ -511,11 +556,24 @@
             view?.fitToText(id);
           }
         : undefined}
-      onRename={() => {
-        const id = m.id;
-        closeMenu(false);
-        view?.startRename(id);
-      }}
+      onSwitchMode={m.kind === 'note'
+        ? {
+            label: m.mode === 'pad' ? 'Make portal' : 'Make pad',
+            action: () => {
+              const id = m.id;
+              const nextMode = m.mode === 'pad' ? 'portal' : 'pad';
+              closeMenu(true);
+              view?.setMode(id, nextMode);
+            },
+          }
+        : undefined}
+      onRename={m.kind === 'bucket' || m.mode === 'portal'
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            view?.startRename(id);
+          }
+        : undefined}
       onZoom={() => {
         const id = m.id;
         closeMenu(true);
@@ -670,6 +728,12 @@
     padding: 0 12px;
   }
 
+  .add-btn.primary {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
   .add-btn:disabled {
     opacity: 0.45;
     cursor: default;
@@ -743,8 +807,16 @@
 
   @media (max-width: 700px) {
     .topbar {
-      gap: 8px;
-      padding: 8px 10px;
+      gap: 6px;
+      padding: 8px 8px;
+    }
+
+    .topbar .field {
+      gap: 6px;
+    }
+
+    .topbar .add-btn {
+      padding: 0 9px;
     }
 
     .topbar label {
@@ -756,8 +828,8 @@
     }
 
     .topbar select {
-      max-width: 108px;
-      width: 108px;
+      max-width: 82px;
+      width: 82px;
     }
   }
 </style>

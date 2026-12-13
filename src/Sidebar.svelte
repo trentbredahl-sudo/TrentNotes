@@ -116,15 +116,19 @@
     holdTimer = undefined;
   }
 
-  function down(e: PointerEvent, id: string) {
+  function down(e: PointerEvent, row: Row) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     heldFired = false;
     holdStart = { x: e.clientX, y: e.clientY };
     cancelHold();
     holdTimer = setTimeout(() => {
       heldFired = true;
-      onSelect(id);
-      renamingId = id;
+      onSelect(row.id);
+      if (row.kind === 'note' && row.mode === 'pad') {
+        onMenu?.(row.id, holdStart.x, holdStart.y);
+      } else {
+        renamingId = row.id;
+      }
     }, HOLD_MS);
   }
 
@@ -321,7 +325,7 @@
             <button
               type="button"
               class="row-main"
-              onpointerdown={(e) => down(e, row.id)}
+              onpointerdown={(e) => down(e, row)}
               onpointermove={move}
               onpointerup={cancelHold}
               onpointercancel={cancelHold}
@@ -329,7 +333,7 @@
               oncontextmenu={(e) => contextMenu(e, row.id)}
               onclick={() => click(row.id)}
             >{row.title}</button>
-            {#if row.kind === 'note'}
+            {#if row.kind === 'note' && row.mode !== 'pad'}
               <button
                 type="button"
                 class="row-open"

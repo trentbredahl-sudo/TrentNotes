@@ -1,12 +1,12 @@
 import type { Board, Id, Item } from './types';
-import { childrenOf } from './model';
+import { childrenOf, labelOf } from './model';
 
 const byName = (a: Item, b: Item) =>
-  a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+  labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
 
 function renderNotes(notes: Item[], out: string[]): void {
   for (const n of notes) {
-    out.push(`- ${n.title}`);
+    out.push(`- ${labelOf(n)}`);
     if (n.body) {
       for (const line of n.body) {
         const t = line.text.trim();

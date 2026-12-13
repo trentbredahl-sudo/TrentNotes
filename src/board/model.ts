@@ -5,6 +5,15 @@ export function centreOf(item: Item): Point {
   return { x: item.x + item.w / 2, y: item.y + item.h / 2 };
 }
 
+/** First non-blank line of an item's title, trimmed, or 'Untitled'. */
+export function labelOf(item: Pick<Item, 'title'>): string {
+  for (const line of item.title.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed) return trimmed;
+  }
+  return 'Untitled';
+}
+
 export function childrenOf(board: Board, parentId: Id | null): Item[] {
   return Object.values(board.items).filter((i) => i.parent === parentId);
 }

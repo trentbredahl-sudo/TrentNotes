@@ -1,10 +1,11 @@
 import type { Board, Id } from './types';
-import { childrenOf, pathOf } from './model';
+import { childrenOf, labelOf, pathOf } from './model';
 
 export interface Row {
   id: Id;
   depth: number;
   kind: 'note' | 'bucket';
+  mode?: 'portal' | 'pad';
   title: string;
   hasChildren: boolean;
   open: boolean;
@@ -12,7 +13,7 @@ export interface Row {
 
 const byName = (a: { kind: string; title: string }, b: { kind: string; title: string }) => {
   if (a.kind !== b.kind) return a.kind === 'bucket' ? -1 : 1; // folders first, like a file tree
-  return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+  return labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
 };
 
 export function ancestorIds(board: Board, id: Id): Id[] {
@@ -32,7 +33,7 @@ export function buildRows(board: Board, collapsed: Set<Id>, filter: string): Row
   if (q) {
     visible = new Set();
     for (const i of Object.values(board.items)) {
-      if (i.title.toLowerCase().includes(q)) {
+      if (labelOf(i).toLowerCase().includes(q)) {
         visible.add(i.id);
         for (const a of ancestorIds(board, i.id)) visible.add(a);
       }
@@ -46,7 +47,15 @@ export function buildRows(board: Board, collapsed: Set<Id>, filter: string): Row
     for (const k of kids) {
       const hasChildren = childrenOf(board, k.id).some((c) => !visible || visible.has(c.id));
       const open = hasChildren && (visible !== null || !collapsed.has(k.id));
-      rows.push({ id: k.id, depth, kind: k.kind, title: k.title, hasChildren, open });
+      rows.push({
+        id: k.id,
+        depth,
+        kind: k.kind,
+        mode: k.kind === 'note' ? k.mode : undefined,
+        title: labelOf(k),
+        hasChildren,
+        open,
+      });
       if (open) walk(k.id, depth + 1);
     }
   };

@@ -46,4 +46,15 @@ describe('tree', () => {
   it('bucketOptions labels buckets with their path', () => {
     expect(bucketOptions(sample()).map((o) => o.label)).toEqual(['To-Do', 'To-Do > Wednesday']);
   });
+
+  it('uses labelOf for multi-line pad rows and filtering', () => {
+    const pad = mk('p1', 'note', null, '\n  Shopping list  \nMilk and bread');
+    pad.mode = 'pad';
+    const b: Board = { version: 2, items: { p1: pad }, trash: [], links: [] };
+    const rows = buildRows(b, new Set(), '');
+    expect(rows[0].title).toBe('Shopping list');
+    expect(rows[0].mode).toBe('pad');
+    expect(buildRows(b, new Set(), 'shopping').map((r) => r.id)).toEqual(['p1']);
+    expect(buildRows(b, new Set(), 'milk')).toEqual([]);
+  });
 });

@@ -7,15 +7,31 @@
     x: number;
     y: number;
     onOpen?: () => void;
+    onEditText?: () => void;
     onFormat?: () => void;
     onFitToText?: () => void;
-    onRename: () => void;
+    onSwitchMode?: { label: string; action: () => void };
+    onRename?: () => void;
     onZoom: () => void;
     onDelete: () => void;
     onClose: () => void;
   }
 
-  let { title, path, x, y, onOpen, onFormat, onFitToText, onRename, onZoom, onDelete, onClose }: Props = $props();
+  let {
+    title,
+    path,
+    x,
+    y,
+    onOpen,
+    onEditText,
+    onFormat,
+    onFitToText,
+    onSwitchMode,
+    onRename,
+    onZoom,
+    onDelete,
+    onClose,
+  }: Props = $props();
 
   let menuEl: HTMLDivElement;
   let left = $state(0);
@@ -92,13 +108,21 @@
   {#if onOpen}
     <button type="button" role="menuitem" onclick={onOpen}>Open</button>
   {/if}
+  {#if onEditText}
+    <button type="button" role="menuitem" onclick={onEditText}>Edit text</button>
+  {/if}
+  {#if onRename}
+    <button type="button" role="menuitem" onclick={onRename}>Rename</button>
+  {/if}
   {#if onFormat}
     <button type="button" role="menuitem" onclick={onFormat}>Format</button>
   {/if}
   {#if onFitToText}
     <button type="button" role="menuitem" onclick={onFitToText}>Fit to text</button>
   {/if}
-  <button type="button" role="menuitem" onclick={onRename}>Rename</button>
+  {#if onSwitchMode}
+    <button type="button" role="menuitem" onclick={onSwitchMode.action}>{onSwitchMode.label}</button>
+  {/if}
   <button type="button" role="menuitem" onclick={onZoom}>Zoom to</button>
   <button type="button" role="menuitem" class="danger" onclick={onDelete}>Delete</button>
 </div>

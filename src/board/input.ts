@@ -270,8 +270,12 @@ export function attachInput(view: View): () => void {
       const isTarget = Boolean(item && mode.part !== 'handle' && (item.kind === 'note' || mode.part === 'title'));
       if (isTarget && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
         lastTap = { id: null, time: 0 };
-        if (item.kind === 'note') view.hooks.openNote?.(item.id);
-        else view.startRename(item.id);
+        if (item.kind === 'note') {
+          if (item.mode === 'pad') view.startEdit(item.id);
+          else view.hooks.openNote?.(item.id);
+        } else {
+          view.startRename(item.id);
+        }
       } else {
         lastTap = { id, time: now };
       }
@@ -353,7 +357,8 @@ export function attachInput(view: View): () => void {
       view.commit(id);
     } else if (e.key === 'Enter' || e.key === 'F2') {
       e.preventDefault();
-      view.startRename(id);
+      if (item.kind === 'note' && item.mode === 'pad') view.startEdit(id);
+      else view.startRename(id);
     } else if (e.key === 'Delete') {
       e.preventDefault();
       view.removeItem(id);

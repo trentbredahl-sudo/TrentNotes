@@ -4,7 +4,7 @@ import { drawDots, type Mover } from './dots';
 import { drawOverlay } from './overlay';
 import { snapStep, snapValue, type Box, type GuideLine } from './snap';
 import { fitCamera, worldToScreen } from './camera';
-import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, reparent } from './model';
+import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { faceOf, setFace as applyFacePatch } from './face';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
@@ -48,12 +48,14 @@ export interface View {
   hooks: Hooks;
   drawMode: boolean;
   snap: boolean;
-  addNote(title: string, parentId?: Id | null): Item;
+  addNote(title: string, parentId?: Id | null, mode?: 'portal' | 'pad'): Item;
   createBucket(x: number, y: number, w: number, h: number): Item;
   removeItem(id: Id): void;
   restoreTrash(index: number): Item | null;
   emptyTrash(): void;
   startRename(id: Id): void;
+  startEdit(id: Id): void;
+  setMode(id: Id, mode: 'portal' | 'pad'): void;
   commit(anchorId?: Id): void;
   itemIdAt(target: EventTarget | null): Id | null;
   partAt(target: EventTarget | null): string | null;
@@ -83,6 +85,8 @@ export interface View {
 }
 
 const NOTE_H = 42;
+const PAD_W = 196;
+const PAD_H = 112;
 const OVERLAY_MS = 180;
 const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -144,6 +148,9 @@ export function createView(
   function applyFace(item: Item, d: Drawn): void {
     if (item.kind !== 'note') return;
     const f = faceOf(item);
+    const isPad = item.mode === 'pad';
+    d.el.classList.toggle('pad', isPad);
+    d.el.classList.toggle('portal', !isPad);
     d.el.classList.toggle('square', f.shape === 'rect');
     d.el.dataset.h = f.halign;
     d.el.dataset.v = f.valign;
@@ -449,6 +456,10 @@ export function createView(
     const item = board.items[id];
     const d = drawn.get(id);
     if (!item || !d || renaming) return;
+    if (item.kind === 'note' && item.mode === 'pad') {
+      startEdit(id);
+      return;
+    }
     renaming = true;
     const input = document.createElement('input');
     input.className = 'rename';
@@ -486,6 +497,55 @@ export function createView(
     input.select();
   }
 
+  function startEdit(id: Id): void {
+    const item = board.items[id];
+    const d = drawn.get(id);
+    if (!item || !d || item.kind !== 'note' || renaming) return;
+    renaming = true;
+    const ta = document.createElement('textarea');
+    ta.className = 'pad-edit';
+    ta.value = item.title;
+    ta.setAttribute('aria-label', 'Edit pad text');
+    const s = worldToScreen(camera, item.x, item.y);
+    const w = Math.min(Math.max(160, width - 16), Math.max(220, item.w * camera.zoom));
+    const h = Math.min(Math.max(110, height - 16), Math.max(110, item.h * camera.zoom));
+    const left = Math.max(8, Math.min(s.x, width - w - 8));
+    const top = Math.max(8, Math.min(s.y, height - h - 8));
+    ta.style.left = left + 'px';
+    ta.style.top = top + 'px';
+    ta.style.width = w + 'px';
+    ta.style.height = h + 'px';
+    let done = false;
+    const finish = (save: boolean): void => {
+      if (done) return;
+      done = true;
+      const v = ta.value.trimEnd();
+      if (save && v.trim() && v !== item.title) {
+        hooks.beforeChange?.();
+        item.title = v;
+        d.label.textContent = v;
+        if (!item.sized) item.w = noteWidth(v, faceOf(item).size);
+      }
+      ta.remove();
+      renaming = false;
+      commit(id);
+    };
+    ta.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false);
+      }
+    });
+    ta.addEventListener('blur', () => finish(true));
+    root.appendChild(ta);
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
   function newId(prefix: string): Id {
     return `${prefix}${Date.now().toString(36)}${counter++}`;
   }
@@ -515,13 +575,15 @@ export function createView(
     hooks,
     drawMode: false,
     snap: true,
-    addNote(title, parentId = null) {
+    addNote(title, parentId = null, mode = 'portal') {
       hooks.beforeChange?.();
-      const w = noteWidth(title);
+      const isPad = mode === 'pad';
+      const w = isPad ? PAD_W : noteWidth(title);
+      const h = isPad ? PAD_H : NOTE_H;
       const cx = (width / 2 - camera.x) / camera.zoom;
       const cy = (height / 2 - camera.y) / camera.zoom;
       let nx = Math.round(cx - w / 2);
-      let ny = Math.round(cy - NOTE_H / 2);
+      let ny = Math.round(cy - h / 2);
       if (view.snap) {
         const step = snapStep(camera.zoom);
         nx = snapValue(nx, step);
@@ -535,8 +597,12 @@ export function createView(
         x: nx,
         y: ny,
         w,
-        h: NOTE_H,
+        h,
       };
+      if (isPad) {
+        item.mode = 'pad';
+        item.sized = true;
+      }
       const bucket = parentId ? board.items[parentId] : null;
       if (bucket && bucket.kind === 'bucket') {
         // Place it under the bucket's existing children and let settle grow the bucket.
@@ -579,7 +645,7 @@ export function createView(
       drawn.delete(id);
       if (selectedId === id) setSelected(null);
       commit();
-      if (removed) hooks.deleted?.(removed.title);
+      if (removed) hooks.deleted?.(labelOf(removed));
     },
     restoreTrash(index) {
       hooks.beforeChange?.();
@@ -597,6 +663,19 @@ export function createView(
       emit();
     },
     startRename,
+    startEdit,
+    setMode(id, mode) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note') return;
+      const current = item.mode === 'pad' ? 'pad' : 'portal';
+      if (current === mode) return;
+      hooks.beforeChange?.();
+      if (mode === 'pad') item.mode = 'pad';
+      else delete item.mode;
+      applyFace(item, d);
+      commit(id);
+    },
     commit,
     itemIdAt(target) {
       const el = (target as HTMLElement | null)?.closest?.('[data-id]') as HTMLElement | null;

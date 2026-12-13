@@ -4,6 +4,7 @@ import {
   adoptInto,
   bucketAt,
   centreOf,
+  labelOf,
   moveItem,
   pathOf,
   removeItem,
@@ -91,5 +92,13 @@ describe('model', () => {
     expect(b.items.in.parent).toBe('bk');
     expect(b.items.edge.parent).toBeNull();
     expect(centreOf(b.items.edge).x).toBe(230);
+  });
+
+  it('labelOf returns first non-blank trimmed line or Untitled', () => {
+    expect(labelOf({ title: 'Single line' })).toBe('Single line');
+    expect(labelOf({ title: 'First line\nSecond line\nThird' })).toBe('First line');
+    expect(labelOf({ title: '\n   \n  Actual heading  \nBody' })).toBe('Actual heading');
+    expect(labelOf({ title: '' })).toBe('Untitled');
+    expect(labelOf({ title: '  \n\t\n  ' })).toBe('Untitled');
   });
 });
