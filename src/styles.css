@@ -1,0 +1,142 @@
+:root {
+  --bg: #15171a;
+  --dot: #353a42;
+  --bar: #1d2024;
+  --bar-border: #2c3036;
+  --text: #e4e6ea;
+  --text-dim: #a0a6af;
+  --note: #2b3037;
+  --note-border: #3d434c;
+  --accent: #7cc4ff;
+  --radius: 8px;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+}
+
+#app {
+  height: 100%;
+}
+
+.shell {
+  position: relative;
+  height: 100%;
+}
+
+.board {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.note {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: var(--note);
+  border: 1px solid var(--note-border);
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: grab;
+  will-change: transform;
+}
+
+.note span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note.selected {
+  border-color: var(--accent);
+}
+
+.note.held {
+  cursor: grabbing;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.note:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--bar-border);
+  z-index: 10;
+}
+
+.topbar label {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.topbar input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--bar-border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.topbar input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 480px) {
+  .topbar label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
