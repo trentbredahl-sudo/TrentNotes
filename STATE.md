@@ -1,10 +1,30 @@
 # STATE
 
 ## Now
-Plan 3, Chunk A (`PLAN-3A.md`, steps A0 to A6) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 1 for the owner to try it on PC and phone before starting Chunk B.
+Plan 3, Chunk B (`PLAN-3B.md`, steps B1 to B4) plus the two owner tweaks from Chunk A (Round/Square corner shapes and bucket top grab gradient) are complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to try it on PC and phone before starting Chunk C in a fresh session.
 
 ## Next
-`PLAN-3B.md` (portals, pads, typing on the canvas, and strings between bubbles) in a fresh session, once the owner signs off on Chunk A.
+`PLAN-3C.md` (the notepad panel: headings, bullets, checkboxes, dropdowns, tables, and settings) in a fresh session, once the owner signs off on Chunk B.
+
+## Plan 3, Chunk B & Chunk A polish (done, verified in browser on 2026-12-13)
+- Chunk A polish: changed Round to be the default 8px rounded-corner rectangle and Square to hard 0px corners (`face.ts`, `view.ts`, `styles.css`, `Format.svelte`), and added a subtle top-to-bottom gradient on `.bucket-title` (`--bucket-grab`) to mark the draggable grab area.
+- B1: Added `labelOf` in `src/board/model.ts` (used in tree rows, filter, trash, delete toast, menu title, and Markdown). Replaced top bar Add button with **Portal** and **Pad** submit buttons (last-used kind saved in `tna.ui` and used by Enter, one 61px row at 375px wide). Styled portals with a double inset hair ring, added `view.startEdit` multi-line `<textarea>` pad editor (16px font, Enter newline, Ctrl+Enter/blur save, Escape cancel), guarded pads against single-line rename everywhere, and added **Edit text**, **Make pad**, and **Make portal** in `Menu.svelte`.
+- B2: Added pure `src/board/links.ts` and `src/board/strings.ts` with unit tests, wired `pruneLinks` into `emptyTrash`, and drew spring-driven sagging strings (stiffness 90, damping 9, `--string` colour) on the overlay canvas with zero idle redraws.
+- B3: Added constant-size top `.knot` on selected notes, live string dragging with growing reception dots (3px to 9px within 160/zoom) and target snapping (28/zoom), tap-to-select strings with the **Remove string** button, Delete key removal, and full undo/restore support.
+- B4: Updated `src/board/markdown.ts` to export multi-line pads as indented plain lines and append a sorted `## Links` section with bucket paths. Updated `src/board/stress.ts` so a third of the 300 notes are pads and added 60 links between neighbouring notes.
+
+### Verified (Chunk B)
+- Automated: `npm test` (61 tests across 14 files), `npm run check` (0 errors, 0 warnings), and `npm run build` all pass.
+- Chrome 1280x800 and 375x812 (0 console errors across all checks):
+  - Round (8px) vs Square (0px) corners and bucket title top gradient verified visually.
+  - Adding Portals and Pads from the top bar, Enter using last-used kind, single 61px row on 375x812 with 44px+ buttons.
+  - Double-ring portal look, double-click multi-line pad `<textarea>` editing, tree label using first line with no Open button on pads, Make portal/Make pad flipping with Ctrl+Z undo.
+  - Dragging from top knot to empty canvas (no link), dragging to another note with live string and growing reception dot, tapping string to show **Remove string** (44px tall), removing and undoing, and deleting a linked note hiding its string until Undo restores both.
+  - `?stress=1` (300 notes, 100 pads, 60 links) dragging linked note `sn0`: 15.45ms average frame time across 88 frames at 1280x800, and 15.46ms average across 86 frames at 375x812.
+
+### Not verified (Chunk B)
+- Real touch/finger feel on Android phone for dragging from the knot, tapping strings, and opening the on-screen keyboard in the pad editor.
+- Live browser file download of `state.md` (format verified by unit tests in `tests/markdown.test.ts`).
 
 ## Plan 3, Chunk A (done, verified in browser on 2026-12-13)
 - A0: Removed four duplicate notice/delete-toast blocks in `src/App.svelte`, keeping only the direct child of `.shell`.
