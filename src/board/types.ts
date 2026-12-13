@@ -6,6 +6,17 @@ export interface Line {
   done: boolean; // the checkbox is ticked; the text shows struck through
 }
 
+export interface Col {
+  name: string;
+  list?: Id;
+}
+
+export type Block =
+  | { id: Id; type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet'; text: string }
+  | { id: Id; type: 'check'; text: string; done: boolean }
+  | { id: Id; type: 'select'; text: string; list: Id; value: string }
+  | { id: Id; type: 'table'; cols: Col[]; rows: string[][] };
+
 export interface Face {
   shape: 'rect' | 'round';
   halign: 'left' | 'center' | 'right';
