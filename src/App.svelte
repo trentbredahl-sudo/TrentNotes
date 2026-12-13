@@ -12,6 +12,7 @@
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
   import Format from './Format.svelte';
+  import Notepad from './Notepad.svelte';
 
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
@@ -40,6 +41,8 @@
   let boardEl: HTMLDivElement;
   let canvasEl: HTMLCanvasElement;
   let panelEl = $state<HTMLElement | undefined>();
+  let notepadEl = $state<HTMLElement | undefined>();
+  let phone = $state(isPhone());
   let view: View | undefined;
   let draft = $state('');
   let target = $state('');
@@ -123,12 +126,9 @@
     return {
       id: item.id,
       title: item.title,
+      label: labelOf(item),
       path: path.length ? path.join(' > ') : 'Top level',
-      body: item.doc?.map((b) =>
-        b.type === 'check'
-          ? { text: b.text, check: true, done: b.done }
-          : { text: 'text' in b ? b.text : '', check: false, done: false },
-      ),
+      doc: item.doc,
     };
   });
 
@@ -207,8 +207,9 @@
   }
 
   function insets(): Insets {
-    const left = panelOpen && panelEl && !isPhone() ? panelEl.getBoundingClientRect().width : 0;
-    return { top: barHeight, left, bottom: 0 };
+    const left = panelOpen && panelEl && !phone ? panelEl.getBoundingClientRect().width : 0;
+    const right = openNoteData && notepadEl && !phone ? notepadEl.getBoundingClientRect().width : 0;
+    return { top: barHeight, left, right, bottom: 0 };
   }
 
   function flushSave() {
@@ -305,12 +306,18 @@
     const onVisChange = () => {
       if (document.visibilityState === 'hidden') flushSave();
     };
+    const mq = window.matchMedia('(max-width: 700px)');
+    const onMq = () => {
+      phone = mq.matches;
+    };
+    mq.addEventListener('change', onMq);
     window.addEventListener('keydown', onWindowKey);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisChange);
     const detach = attachInput(view);
     return () => {
       flushSave();
+      mq.removeEventListener('change', onMq);
       window.removeEventListener('keydown', onWindowKey);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisChange);
@@ -394,8 +401,14 @@
     const item = view.board.items[id];
     if (!item || item.kind !== 'note' || item.mode === 'pad') return;
     openNoteId = id;
-    panelOpen = true;
+    if (isPhone()) panelOpen = false;
     view.setSelected(id);
+  }
+
+  function closeNotepad() {
+    const id = openNoteId;
+    openNoteId = null;
+    if (id) view?.focusItem(id);
   }
 
   function openMenu(id: string, x: number, y: number) {
@@ -502,7 +515,6 @@
     open={panelOpen}
     {rows}
     trash={trashList}
-    openNote={openNoteData}
     selectedId={sel?.id ?? null}
     {fontSize}
     {canUndo}
@@ -513,17 +525,6 @@
     onUndo={doUndo}
     onRedo={doRedo}
     onOpenNote={openNote}
-    onCloseNote={() => (openNoteId = null)}
-    onUpdateBody={(id, body, tag) =>
-      view?.setDoc(
-        id,
-        body.map((l, i) =>
-          l.check
-            ? { id: `l${i}`, type: 'check' as const, text: l.text, done: l.done }
-            : { id: `l${i}`, type: 'text' as const, text: l.text },
-        ),
-        tag,
-      )}
     onRestore={(idx) => view?.restoreTrash(idx)}
     onEmptyTrash={() => view?.emptyTrash()}
     onExportJson={exportJson}
@@ -536,6 +537,16 @@
     onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
     onMenu={openMenu}
   />
+  {#if openNoteData}
+    <Notepad
+      note={openNoteData}
+      {phone}
+      bind:panel={notepadEl}
+      onClose={closeNotepad}
+      onRename={(id, title, tag) => view?.setTitle(id, title, tag)}
+      onUpdateDoc={(id, doc, tag) => view?.setDoc(id, doc, tag)}
+    />
+  {/if}
   {#if menu}
     {@const m = menu}
     <Menu

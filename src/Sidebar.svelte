@@ -1,15 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import type { Row } from './board/tree';
-  import {
-    applyPrefix,
-    backspaceEmpty,
-    ensureLines,
-    insertLineAfter,
-    toggleCheck,
-    toggleDone,
-    type Line,
-  } from './board/lines';
 
   export interface TrashView {
     index: number;
@@ -17,18 +7,10 @@
     where: string;
   }
 
-  export interface OpenNoteView {
-    id: string;
-    title: string;
-    path: string;
-    body?: Line[];
-  }
-
   interface Props {
     open: boolean;
     rows: Row[];
     trash: TrashView[];
-    openNote: OpenNoteView | null;
     selectedId: string | null;
     fontSize: number;
     filter: string;
@@ -39,8 +21,6 @@
     onUndo: () => void;
     onRedo: () => void;
     onOpenNote: (id: string) => void;
-    onCloseNote: () => void;
-    onUpdateBody: (id: string, body: Line[], tag?: string) => void;
     onRestore: (index: number) => void;
     onEmptyTrash: () => void;
     onExportJson: () => void;
@@ -58,7 +38,6 @@
     open,
     rows,
     trash,
-    openNote,
     selectedId,
     fontSize,
     filter = $bindable(''),
@@ -69,8 +48,6 @@
     onUndo,
     onRedo,
     onOpenNote,
-    onCloseNote,
-    onUpdateBody,
     onRestore,
     onEmptyTrash,
     onExportJson,
@@ -90,22 +67,6 @@
   let confirmEmpty = $state(false);
   let fileInput = $state<HTMLInputElement | undefined>();
   let renamingId = $state<string | null>(null);
-  let focusedLine = $state(0);
-  let linesEl = $state<HTMLDivElement | undefined>();
-
-  const noteLines = $derived(openNote ? ensureLines(openNote.body) : []);
-
-  async function focusLineInput(index: number, toEnd = false) {
-    focusedLine = index;
-    await tick();
-    const input = linesEl?.querySelector<HTMLInputElement>(`[data-line="${index}"]`);
-    if (!input) return;
-    input.focus();
-    if (toEnd) {
-      const len = input.value.length;
-      input.setSelectionRange(len, len);
-    }
-  }
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let holdStart = { x: 0, y: 0 };
   let heldFired = false;
@@ -193,85 +154,7 @@
     <button type="button" onclick={onUndo} disabled={!canUndo}>Undo</button>
     <button type="button" onclick={onRedo} disabled={!canRedo}>Redo</button>
   </div>
-  {#if openNote}
-    <div class="note-editor">
-      <div class="note-editor-head">
-        <button type="button" onclick={onCloseNote}>Back to list</button>
-      </div>
-      <div class="note-meta">
-        <label for="note-title">Title</label>
-        <input
-          id="note-title"
-          type="text"
-          value={openNote.title}
-          oninput={(e) => onRename(openNote.id, e.currentTarget.value, `title-${openNote.id}`)}
-        />
-        <div class="note-path">{openNote.path}</div>
-      </div>
-      <div class="note-toolbar">
-        <button
-          type="button"
-          class="check-toggle"
-          aria-pressed={noteLines[focusedLine]?.check ?? false}
-          onclick={() => {
-            const idx = Math.min(focusedLine, noteLines.length - 1);
-            onUpdateBody(openNote.id, toggleCheck(noteLines, idx), `check-${openNote.id}-${idx}`);
-            focusLineInput(idx, true);
-          }}
-        >Checkbox</button>
-      </div>
-      <div class="note-lines" bind:this={linesEl}>
-        {#each noteLines as line, i (i)}
-          <div class="note-line" class:done={line.check && line.done}>
-            {#if line.check}
-              <input
-                type="checkbox"
-                checked={line.done}
-                aria-label={`Mark line ${i + 1} done`}
-                onchange={() => onUpdateBody(openNote.id, toggleDone(noteLines, i))}
-              />
-            {/if}
-            <input
-              type="text"
-              data-line={i}
-              value={line.text}
-              placeholder={i === 0 && noteLines.length === 1 ? 'Write a line...' : ''}
-              aria-label={`Line ${i + 1}`}
-              onfocus={() => (focusedLine = i)}
-              oninput={(e) => {
-                const updated = applyPrefix(line, e.currentTarget.value);
-                const next = noteLines.map((l, idx) => (idx === i ? updated : l));
-                onUpdateBody(openNote.id, next, `body-${openNote.id}`);
-              }}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  const res = insertLineAfter(noteLines, i);
-                  onUpdateBody(openNote.id, res.lines);
-                  focusLineInput(res.focus);
-                } else if (e.key === 'Backspace' && e.currentTarget.value === '') {
-                  e.preventDefault();
-                  const res = backspaceEmpty(noteLines, i);
-                  onUpdateBody(openNote.id, res.lines);
-                  focusLineInput(res.focus, true);
-                }
-              }}
-            />
-          </div>
-        {/each}
-      </div>
-      <div class="note-editor-foot">
-        <button
-          type="button"
-          onclick={() => {
-            const res = insertLineAfter(noteLines, noteLines.length - 1);
-            onUpdateBody(openNote.id, res.lines);
-            focusLineInput(res.focus);
-          }}
-        >Add line</button>
-      </div>
-    </div>
-  {:else if tab === 'tree'}
+  {#if tab === 'tree'}
     <div class="sidebar-head">
       <label class="sr-only" for="tree-filter">Filter</label>
       <input
@@ -575,115 +458,6 @@
     color: var(--text);
     border-color: var(--note-border);
     background: var(--note);
-  }
-
-  .note-editor {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .note-editor-head,
-  .note-toolbar,
-  .note-editor-foot {
-    padding: 8px;
-    border-bottom: 1px solid var(--bar-border);
-    display: flex;
-    gap: 8px;
-  }
-
-  .note-editor-foot {
-    border-bottom: 0;
-    border-top: 1px solid var(--bar-border);
-  }
-
-  .note-editor-head button,
-  .note-toolbar button,
-  .note-editor-foot button {
-    min-height: 44px;
-    padding: 0 12px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .check-toggle[aria-pressed='true'] {
-    border-color: var(--accent);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .note-meta {
-    padding: 10px 10px 8px;
-    border-bottom: 1px solid var(--bar-border);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .note-meta label {
-    font-size: 13px;
-    color: var(--text-dim);
-  }
-
-  .note-meta input {
-    min-height: 44px;
-    padding: 0 10px;
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--bar-border);
-    border-radius: var(--radius);
-    font: inherit;
-    font-weight: 600;
-  }
-
-  .note-path {
-    font-size: 13px;
-    color: var(--text-dim);
-  }
-
-  .note-lines {
-    flex: 1;
-    overflow: auto;
-    padding: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .note-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .note-line input[type='checkbox'] {
-    flex: none;
-    width: 20px;
-    height: 20px;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-
-  .note-line input[type='text'] {
-    flex: 1;
-    min-width: 0;
-    min-height: 40px;
-    padding: 0 10px;
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--bar-border);
-    border-radius: 6px;
-    font: inherit;
-  }
-
-  .note-line.done input[type='text'] {
-    text-decoration: line-through;
-    color: var(--text-dim);
   }
 
   .row-edit {

@@ -34,7 +34,7 @@ const isUiTarget = (t: EventTarget | null): boolean => {
   if (!el) return false;
   const tag = el.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return true;
-  return Boolean(el.closest?.('.topbar, .sidebar, .menu, .format, .link-remove, [role="menu"]'));
+  return Boolean(el.closest?.('.topbar, .sidebar, .menu, .format, .notepad, .link-remove, [role="menu"]'));
 };
 
 export function attachInput(view: View): () => void {

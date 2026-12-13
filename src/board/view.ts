@@ -30,6 +30,7 @@ interface Drawn {
 export interface Insets {
   top?: number;
   left?: number;
+  right?: number;
   bottom?: number;
 }
 
@@ -737,7 +738,7 @@ export function createView(
   function flyTo(box: { x: number; y: number; w: number; h: number }, insets?: Insets): void {
     const target = fitCamera(box, width, height, {
       top: (insets?.top ?? 0) + 24,
-      right: 24,
+      right: (insets?.right ?? 0) + 24,
       bottom: (insets?.bottom ?? 0) + 24,
       left: (insets?.left ?? 0) + 24,
     });
