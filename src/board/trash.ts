@@ -1,5 +1,6 @@
 import type { Board, Id, Item } from './types';
 import { adoptInto, childrenOf } from './model';
+import { pruneLinks } from './links';
 import { settle } from './settle';
 
 /** Moves an item into the recycle bin (newest first). Bucket children move up to the bucket's parent. */
@@ -30,4 +31,5 @@ export function restoreItem(board: Board, index: number): Item | null {
 
 export function emptyTrash(board: Board): void {
   board.trash = [];
+  pruneLinks(board);
 }

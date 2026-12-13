@@ -1,5 +1,6 @@
 import type { Camera } from './types';
 import { snapStep, type Box, type GuideLine } from './snap';
+import type { Pt } from './strings';
 
 export interface OverlayState {
   box: Box;
@@ -8,24 +9,99 @@ export interface OverlayState {
   alpha: number; // 0..1 opacity
 }
 
+export interface DrawnString {
+  a: Pt;
+  c: Pt;
+  b: Pt;
+  selected?: boolean;
+}
+
+export interface ReceptionDot {
+  x: number; // world x
+  y: number; // world y
+  radius: number; // screen pixels (3..9)
+  active: boolean;
+}
+
+export interface OverlayColors {
+  guide: string;
+  guideLine: string;
+  string: string;
+  accent: string;
+}
+
 export function drawOverlay(
   ctx: CanvasRenderingContext2D,
   cam: Camera,
   width: number,
   height: number,
   dpr: number,
-  guideColor: string,
-  guideLineColor: string,
+  colors: OverlayColors,
   state: OverlayState | null,
+  strings: DrawnString[] = [],
+  dots: ReceptionDot[] = [],
 ): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
+
+  // 1. Strings (drawn before snap grid and guide lines).
+  if (strings.length > 0) {
+    ctx.save();
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+
+    ctx.strokeStyle = colors.string;
+    ctx.beginPath();
+    let hasNormal = false;
+    for (const s of strings) {
+      if (s.selected) continue;
+      hasNormal = true;
+      ctx.moveTo(s.a.x * cam.zoom + cam.x, s.a.y * cam.zoom + cam.y);
+      ctx.quadraticCurveTo(
+        s.c.x * cam.zoom + cam.x,
+        s.c.y * cam.zoom + cam.y,
+        s.b.x * cam.zoom + cam.x,
+        s.b.y * cam.zoom + cam.y,
+      );
+    }
+    if (hasNormal) ctx.stroke();
+
+    ctx.strokeStyle = colors.accent;
+    ctx.beginPath();
+    let hasSelected = false;
+    for (const s of strings) {
+      if (!s.selected) continue;
+      hasSelected = true;
+      ctx.moveTo(s.a.x * cam.zoom + cam.x, s.a.y * cam.zoom + cam.y);
+      ctx.quadraticCurveTo(
+        s.c.x * cam.zoom + cam.x,
+        s.c.y * cam.zoom + cam.y,
+        s.b.x * cam.zoom + cam.x,
+        s.b.y * cam.zoom + cam.y,
+      );
+    }
+    if (hasSelected) ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2. Reception dots (when dragging a live string).
+  if (dots.length > 0) {
+    ctx.save();
+    for (const dot of dots) {
+      ctx.fillStyle = dot.active ? colors.accent : colors.string;
+      ctx.beginPath();
+      ctx.arc(dot.x * cam.zoom + cam.x, dot.y * cam.zoom + cam.y, dot.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   if (!state || state.alpha <= 0) return;
 
   ctx.save();
   ctx.globalAlpha = state.alpha;
 
-  // 1. Local grid inside the held item's drawn box grown by two steps on each side, clipped to a growing circle.
+  // 3. Local grid inside the held item's drawn box grown by two steps on each side, clipped to a growing circle.
   const step = snapStep(cam.zoom);
   const left = state.box.x - step * 2;
   const right = state.box.x + state.box.w + step * 2;
@@ -50,7 +126,7 @@ export function drawOverlay(
     ctx.arc(scx, scy, r, 0, Math.PI * 2);
     ctx.clip();
 
-    ctx.strokeStyle = guideColor;
+    ctx.strokeStyle = colors.guide;
     ctx.lineWidth = 1;
     ctx.beginPath();
     const gx0 = Math.ceil(left / step) * step;
@@ -69,9 +145,9 @@ export function drawOverlay(
     ctx.restore();
   }
 
-  // 2. Alignment guide lines.
+  // 4. Alignment guide lines.
   if (state.lines.length > 0) {
-    ctx.strokeStyle = guideLineColor;
+    ctx.strokeStyle = colors.guideLine;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const l of state.lines) {

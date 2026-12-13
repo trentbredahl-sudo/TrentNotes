@@ -1,8 +1,10 @@
-import type { Board, Camera, Face, Id, Item, Line } from './types';
+import type { Board, Camera, Face, Id, Item, Line, Link } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
-import { drawOverlay } from './overlay';
+import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState } from './overlay';
 import { snapStep, snapValue, type Box, type GuideLine } from './snap';
+import { addLink as addLinkToBoard, liveLinks, removeLink as removeLinkFromBoard } from './links';
+import { edgePoint, restPoint } from './strings';
 import { fitCamera, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
@@ -66,6 +68,8 @@ export interface View {
   setDrawMode(on: boolean): void;
   setSnap(on: boolean): void;
   setSnapAid(aid: { id: Id; lines: GuideLine[] } | null): void;
+  addLink(a: Id, b: Id): Link | null;
+  removeLink(id: Id): void;
   showRubber(r: { x: number; y: number; w: number; h: number } | null): void;
   /** Wake one item (or all) so the loop springs it toward its data position. */
   wake(id?: Id): void;
@@ -89,6 +93,7 @@ const PAD_W = 196;
 const PAD_H = 112;
 const OVERLAY_MS = 180;
 const CAMERA_SPRING = { stiffness: 120, damping: 16 };
+const STRING_SPRING = { stiffness: 90, damping: 9 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -138,12 +143,18 @@ export function createView(
   let aidMode: 'idle' | 'reveal' | 'shown' | 'fade' = 'idle';
   let aidStart = 0;
   let aidDirty = false;
+  let stringsAwake = false;
+  const stringSim = new Map<Id, { cx: number; cy: number; vx: number; vy: number; moving: boolean }>();
   const ctx = canvas.getContext('2d')!;
   const overlayCtx = overlay.getContext('2d')!;
   const rootStyle = getComputedStyle(root);
   const dotColor = rootStyle.getPropertyValue('--dot').trim() || '#3a3f47';
-  const guideColor = rootStyle.getPropertyValue('--guide').trim() || 'rgba(160, 166, 175, 0.14)';
-  const guideLineColor = rootStyle.getPropertyValue('--guide-line').trim() || 'rgba(124, 196, 255, 0.55)';
+  const overlayColors: OverlayColors = {
+    guide: rootStyle.getPropertyValue('--guide').trim() || 'rgba(160, 166, 175, 0.14)',
+    guideLine: rootStyle.getPropertyValue('--guide-line').trim() || 'rgba(124, 196, 255, 0.55)',
+    string: rootStyle.getPropertyValue('--string').trim() || 'rgba(160, 166, 175, 0.7)',
+    accent: rootStyle.getPropertyValue('--accent').trim() || '#7cc4ff',
+  };
 
   function applyFace(item: Item, d: Drawn): void {
     if (item.kind !== 'note') return;
@@ -209,6 +220,39 @@ export function createView(
 
   for (const item of Object.values(board.items)) drawn.set(item.id, makeEl(item));
 
+  function linkEndpoints(aId: Id, bId: Id): { pa: { x: number; y: number }; pb: { x: number; y: number } } | null {
+    const da = drawn.get(aId);
+    const db = drawn.get(bId);
+    if (!da || !db) return null;
+    const pa = edgePoint(da, false, { x: db.x + db.w / 2, y: db.y + db.h / 2 });
+    const pb = edgePoint(db, false, { x: da.x + da.w / 2, y: da.y + da.h / 2 });
+    return { pa, pb };
+  }
+
+  function syncStrings(resetAll = false): void {
+    const live = liveLinks(board);
+    const liveIds = new Set(live.map((l) => l.id));
+    let changed = resetAll;
+    if (resetAll) stringSim.clear();
+    for (const id of [...stringSim.keys()]) {
+      if (!liveIds.has(id)) {
+        stringSim.delete(id);
+        changed = true;
+      }
+    }
+    for (const l of live) {
+      if (!stringSim.has(l.id)) {
+        const ends = linkEndpoints(l.a, l.b);
+        if (!ends) continue;
+        const r = restPoint(ends.pa, ends.pb);
+        stringSim.set(l.id, { cx: r.x, cy: r.y, vx: 0, vy: 0, moving: false });
+        changed = true;
+      }
+    }
+    if (changed) aidDirty = true;
+  }
+  syncStrings(true);
+
   function writeItem(item: Item, d: Drawn): void {
     if (d.w !== d.wroteW) {
       d.el.style.width = d.w + 'px';
@@ -257,7 +301,7 @@ export function createView(
     overlay.width = Math.round(width * dpr);
     overlay.height = Math.round(height * dpr);
     camDirty = true;
-    if (aidMode !== 'idle') aidDirty = true;
+    if (aidMode !== 'idle' || stringSim.size > 0) aidDirty = true;
     wake();
   }
   const ro = new ResizeObserver(resize);
@@ -269,7 +313,7 @@ export function createView(
   function frame(now: number): void {
     raf = requestAnimationFrame(frame);
     const overlayAnimating = aidMode === 'reveal' || aidMode === 'fade';
-    if (!awake && !camDirty && !fit && !overlayAnimating && !aidDirty) {
+    if (!awake && !camDirty && !fit && !overlayAnimating && !aidDirty && !stringsAwake) {
       last = now;
       return;
     }
@@ -277,6 +321,7 @@ export function createView(
     last = now;
     let anyMoving = false;
     let anyItemUpdated = false;
+    const movedIds = new Set<Id>();
     const snap = reduceMotion();
     const movers: Mover[] = [];
 
@@ -304,6 +349,7 @@ export function createView(
       const item = board.items[id];
       if (!item || !d.moving) continue;
       anyItemUpdated = true;
+      movedIds.add(id);
       const p = id === heldId ? HELD : REST;
       if (snap) {
         d.x = item.x;
@@ -355,15 +401,54 @@ export function createView(
       camDirty = false;
     }
 
+    // Step string control points whose endpoints moved or that are still swinging.
+    let anyStringMoving = false;
+    let anyStringUpdated = false;
+    if (stringSim.size > 0 && (movedIds.size > 0 || stringsAwake)) {
+      for (const l of board.links) {
+        const sim = stringSim.get(l.id);
+        if (!sim) continue;
+        if (!sim.moving && !movedIds.has(l.a) && !movedIds.has(l.b)) continue;
+        const ends = linkEndpoints(l.a, l.b);
+        if (!ends) continue;
+        const target = restPoint(ends.pa, ends.pb);
+        if (snap) {
+          sim.cx = target.x;
+          sim.cy = target.y;
+          sim.vx = 0;
+          sim.vy = 0;
+          sim.moving = false;
+        } else {
+          [sim.cx, sim.vx] = springStep(sim.cx, sim.vx, target.x, STRING_SPRING, dt);
+          [sim.cy, sim.vy] = springStep(sim.cy, sim.vy, target.y, STRING_SPRING, dt);
+          if (atRest(sim.cx, sim.vx, target.x) && atRest(sim.cy, sim.vy, target.y)) {
+            sim.cx = target.x;
+            sim.cy = target.y;
+            sim.vx = 0;
+            sim.vy = 0;
+            sim.moving = false;
+          } else {
+            sim.moving = true;
+            anyStringMoving = true;
+          }
+        }
+        anyStringUpdated = true;
+      }
+    }
+    stringsAwake = anyStringMoving;
+
     const shouldDrawOverlay =
       aidDirty ||
       overlayAnimating ||
-      ((cameraMoved || anyItemUpdated) && aidMode !== 'idle');
+      anyStringUpdated ||
+      (cameraMoved && (aidMode !== 'idle' || stringSim.size > 0)) ||
+      (anyItemUpdated && aidMode !== 'idle');
+
     if (shouldDrawOverlay) {
+      let overlayState: OverlayState | null = null;
       if (aidMode === 'reveal' || aidMode === 'shown') {
         const d = snapAid ? drawn.get(snapAid.id) : undefined;
         if (!d || !snapAid) {
-          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, null);
           aidMode = 'idle';
           lastAidBox = null;
           lastAidLines = [];
@@ -376,31 +461,31 @@ export function createView(
             reveal = snap ? 1 : Math.min(1, Math.max(0, (now - aidStart) / OVERLAY_MS));
             if (reveal >= 1) aidMode = 'shown';
           }
-          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, {
-            box,
-            lines: snapAid.lines,
-            reveal,
-            alpha: 1,
-          });
+          overlayState = { box, lines: snapAid.lines, reveal, alpha: 1 };
         }
       } else if (aidMode === 'fade') {
         const t = snap ? 1 : Math.min(1, Math.max(0, (now - aidStart) / OVERLAY_MS));
         if (t >= 1 || !lastAidBox) {
-          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, null);
           aidMode = 'idle';
           lastAidBox = null;
           lastAidLines = [];
         } else {
-          drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, {
-            box: lastAidBox,
-            lines: lastAidLines,
-            reveal: 1,
-            alpha: 1 - t,
-          });
+          overlayState = { box: lastAidBox, lines: lastAidLines, reveal: 1, alpha: 1 - t };
         }
-      } else {
-        drawOverlay(overlayCtx, camera, width, height, dpr, guideColor, guideLineColor, null);
       }
+
+      const drawnStrings: DrawnString[] = [];
+      if (stringSim.size > 0) {
+        for (const l of board.links) {
+          const sim = stringSim.get(l.id);
+          if (!sim) continue;
+          const ends = linkEndpoints(l.a, l.b);
+          if (!ends) continue;
+          drawnStrings.push({ a: ends.pa, c: { x: sim.cx, y: sim.cy }, b: ends.pb });
+        }
+      }
+
+      drawOverlay(overlayCtx, camera, width, height, dpr, overlayColors, overlayState, drawnStrings);
       aidDirty = false;
     }
     awake = anyMoving;
@@ -644,6 +729,7 @@ export function createView(
       d.el.remove();
       drawn.delete(id);
       if (selectedId === id) setSelected(null);
+      syncStrings();
       commit();
       if (removed) hooks.deleted?.(labelOf(removed));
     },
@@ -653,6 +739,7 @@ export function createView(
       if (!item) return null;
       if (!drawn.has(item.id)) drawn.set(item.id, makeEl(item));
       setSelected(item.id);
+      syncStrings();
       restack();
       wake();
       emit();
@@ -744,6 +831,26 @@ export function createView(
           aidDirty = true;
         }
       }
+    },
+    addLink(a, b) {
+      if (a === b) return null;
+      const ia = board.items[a];
+      const ib = board.items[b];
+      if (!ia || !ib || ia.kind !== 'note' || ib.kind !== 'note') return null;
+      if (board.links.some((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return null;
+      hooks.beforeChange?.();
+      const link = addLinkToBoard(board, a, b, newId('l'));
+      if (!link) return null;
+      syncStrings();
+      emit();
+      return link;
+    },
+    removeLink(id) {
+      if (!board.links.some((l) => l.id === id)) return;
+      hooks.beforeChange?.();
+      removeLinkFromBoard(board, id);
+      syncStrings();
+      emit();
     },
     showRubber(r) {
       if (!r) {
@@ -855,6 +962,8 @@ export function createView(
       aidMode = 'idle';
       lastAidBox = null;
       lastAidLines = [];
+      stringsAwake = false;
+      syncStrings(true);
       aidDirty = true;
       restack();
       wake();
