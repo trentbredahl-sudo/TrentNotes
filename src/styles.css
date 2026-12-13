@@ -10,6 +10,7 @@
   --accent: #7cc4ff;
   --guide: rgba(160, 166, 175, 0.14);
   --guide-line: rgba(124, 196, 255, 0.55);
+  --bucket-grab: rgba(255, 255, 255, 0.11);
   --radius: 8px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -84,8 +85,8 @@ body {
   cursor: grab;
 }
 
-.board .note.round {
-  border-radius: 50%;
+.board .note.square {
+  border-radius: 0;
 }
 
 .board .note .face {
@@ -95,11 +96,6 @@ body {
   overflow: hidden;
   padding: 4px 14px;
   border-radius: inherit;
-}
-
-.board .note.round .face {
-  inset: 14.6%;
-  padding: 0;
 }
 
 .board .note[data-h='left'] .face {
@@ -157,6 +153,10 @@ body {
   border-color: var(--accent);
 }
 
+.board .note.square .handle {
+  border-bottom-right-radius: 0;
+}
+
 .board .note.selected,
 .board .bucket.selected {
   box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent);
@@ -205,6 +205,9 @@ body {
   color: var(--text-dim);
   font-weight: 600;
   cursor: grab;
+  background: linear-gradient(to bottom, var(--bucket-grab), transparent);
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
 }
 
 .board .title-text {

@@ -12,8 +12,8 @@
   let { face, sized, onChange, onFitToText, onClose }: Props = $props();
 
   const shapes: { value: Face['shape']; label: string }[] = [
-    { value: 'rect', label: 'Square' },
     { value: 'round', label: 'Round' },
+    { value: 'rect', label: 'Square' },
   ];
 
   const haligns: { value: Face['halign']; label: string }[] = [

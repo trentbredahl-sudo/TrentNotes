@@ -73,8 +73,8 @@ export function stressBoard(): Board {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const id = `sn${i}`;
-    const isRound = i % 10 === 0;
-    const isResized = !isRound && i % 15 === 3;
+    const isSquare = i % 10 === 0;
+    const isResized = !isSquare && i % 15 === 3;
     const note: Item = {
       id,
       kind: 'note',
@@ -82,12 +82,12 @@ export function stressBoard(): Board {
       parent: b.id,
       x: b.x + 42 + col * 224,
       y: b.y + 56 + row * 112,
-      w: isRound ? 154 : isResized ? 196 : 168,
-      h: isRound ? 98 : isResized ? 70 : 42,
+      w: isSquare ? 154 : isResized ? 196 : 168,
+      h: isSquare ? 98 : isResized ? 70 : 42,
     };
-    if (isRound) {
+    if (isSquare) {
       note.sized = true;
-      note.face = { shape: 'round', halign: 'center', valign: 'middle', wrap: 'wrap' };
+      note.face = { shape: 'rect', halign: 'center', valign: 'middle', wrap: 'wrap' };
     } else if (isResized) {
       note.sized = true;
       note.face = { halign: 'left', valign: 'top', size: 18, wrap: 'wrap' };

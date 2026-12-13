@@ -15,11 +15,11 @@ describe('face', () => {
 
   it('stores only fields that differ from defaults and deletes face when back to defaults', () => {
     const n = note();
-    setFace(n, { shape: 'round', halign: 'center', size: 20 });
-    expect(n.face).toEqual({ shape: 'round', halign: 'center', size: 20 });
-    expect(faceOf(n)).toEqual({ shape: 'round', halign: 'center', valign: 'middle', size: 20, wrap: 'clip' });
+    setFace(n, { shape: 'rect', halign: 'center', size: 20 });
+    expect(n.face).toEqual({ shape: 'rect', halign: 'center', size: 20 });
+    expect(faceOf(n)).toEqual({ shape: 'rect', halign: 'center', valign: 'middle', size: 20, wrap: 'clip' });
 
-    setFace(n, { shape: 'rect', halign: 'left', size: 15 });
+    setFace(n, { shape: 'round', halign: 'left', size: 15 });
     expect(n.face).toBeUndefined();
   });
 

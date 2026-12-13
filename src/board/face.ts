@@ -1,7 +1,7 @@
 import type { Face, Item } from './types';
 
-export const PORTAL_FACE: Face = { shape: 'rect', halign: 'left', valign: 'middle', size: 15, wrap: 'clip' };
-export const PAD_FACE: Face = { shape: 'rect', halign: 'left', valign: 'top', size: 15, wrap: 'wrap' };
+export const PORTAL_FACE: Face = { shape: 'round', halign: 'left', valign: 'middle', size: 15, wrap: 'clip' };
+export const PAD_FACE: Face = { shape: 'round', halign: 'left', valign: 'top', size: 15, wrap: 'wrap' };
 
 export function defaultFace(item: Item): Face {
   return item.mode === 'pad' ? PAD_FACE : PORTAL_FACE;

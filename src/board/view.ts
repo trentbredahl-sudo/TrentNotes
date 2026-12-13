@@ -144,7 +144,7 @@ export function createView(
   function applyFace(item: Item, d: Drawn): void {
     if (item.kind !== 'note') return;
     const f = faceOf(item);
-    d.el.classList.toggle('round', f.shape === 'round');
+    d.el.classList.toggle('square', f.shape === 'rect');
     d.el.dataset.h = f.halign;
     d.el.dataset.v = f.valign;
     d.el.dataset.wrap = f.wrap;
