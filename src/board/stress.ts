@@ -66,23 +66,33 @@ export function stressBoard(): Board {
     );
   }
 
-  // 300 notes: 10 per bucket
+  // 300 notes: 10 per bucket (including round and resized bubbles)
   for (let i = 0; i < 300; i++) {
     const b = buckets[i % buckets.length];
     const idx = Math.floor(i / buckets.length);
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const id = `sn${i}`;
-    items[id] = {
+    const isRound = i % 10 === 0;
+    const isResized = !isRound && i % 15 === 3;
+    const note: Item = {
       id,
       kind: 'note',
       title: `Stress note ${i + 1}`,
       parent: b.id,
-      x: b.x + 40 + col * 200,
-      y: b.y + 60 + row * 56,
-      w: 160,
-      h: 36,
+      x: b.x + 42 + col * 224,
+      y: b.y + 56 + row * 112,
+      w: isRound ? 154 : isResized ? 196 : 168,
+      h: isRound ? 98 : isResized ? 70 : 42,
     };
+    if (isRound) {
+      note.sized = true;
+      note.face = { shape: 'round', halign: 'center', valign: 'middle', wrap: 'wrap' };
+    } else if (isResized) {
+      note.sized = true;
+      note.face = { halign: 'left', valign: 'top', size: 18, wrap: 'wrap' };
+    }
+    items[id] = note;
   }
 
   return { version: 2, items, trash: [], links: [] };

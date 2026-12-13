@@ -1,7 +1,35 @@
 # STATE
 
 ## Now
-`PLAN-2.md` (Part A, Part B steps 1 to 7, plus the mobile rendering fix from `FIX-rendering.md`) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 3 for the owner to try it.
+Plan 3, Chunk A (`PLAN-3A.md`, steps A0 to A6) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 1 for the owner to try it on PC and phone before starting Chunk B.
+
+## Next
+`PLAN-3B.md` (portals, pads, typing on the canvas, and strings between bubbles) in a fresh session, once the owner signs off on Chunk A.
+
+## Plan 3, Chunk A (done, verified in browser on 2026-12-13)
+- A0: Removed four duplicate notice/delete-toast blocks in `src/App.svelte`, keeping only the direct child of `.shell`.
+- A1: Upgraded `Board` to version 2 (`types.ts`, `storage.ts`, `seed.ts`, `stress.ts`, `view.ts`) with `Face`, `Link`, and optional note `mode`, `face`, and `sized`. `validateBoard` upgrades v1 boards, sanitizes face fields, clamps font size to 10..48, and drops invalid, self, or duplicate links.
+- A2: Aligned spacing, bucket header (28), minimum bucket size (126x84), `KEY_STEP` (14), new note height (42), and `noteWidth` (rounded up to multiples of 14 in 70..280) to the 14-unit grid without altering saved boards.
+- A3: Added pure `src/board/face.ts`, new note face DOM (`div.face > span.face-text`), round bubble shape with inscribed `14.6%` text inset, alignment/size/wrap styles, `view.setFace`, and `view.fitToText`. Removed the checkbox count badge from bubbles.
+- A4: Enabled note resizing down to 56x28 (`sized: true`), constant 36-screen-pixel handles (`min(calc(var(--hair) * 36), 50%)`) on notes and buckets, selected note `z-index: 600`, and **Fit to text** in `Menu.svelte` for sized notes.
+- A5: Added pure `src/board/snap.ts` and `src/board/overlay.ts`, wired grid and neighbour snapping into drag, resize, bucket draw, arrow keys, and new notes, with 180ms reveal/fade local grid and 1px guide lines, Alt bypass, and persisted **Snap** toggle in `.tools`.
+- A6: Added `src/Format.svelte` floating panel (Shape, Align, Vertical, Size, Wrap text, Fit to text, Close) opened from `.tools` or `Menu.svelte`, coalescing quick changes into one undo step.
+- Stop 1: Added round and resized notes to `src/board/stress.ts` and updated `AGENTS.md`.
+
+### Verified (Chunk A)
+- Automated: `npm test` (52 tests across 12 files), `npm run check` (0 errors, 0 warnings), and `npm run build` all pass.
+- Chrome 1280x800 and 375x812 (0 console errors across all checks):
+  - Single `.notice` toast on delete and undo.
+  - v1 board upgrade keeping old 36-tall notes, 28px bucket headers, and 42-tall / 14-multiple new notes.
+  - Round oval bubbles with centred text and zero `.note-count` badges.
+  - Note and bucket resizing (including 36px screen handle grab at zoom 0.2), neighbour settle, and Fit to text.
+  - Alignment guide lines, 14-unit grid snapping, resize snapping, Alt bypass, Snap button toggle and persistence, and 0 idle overlay draws after release (checked with temporary `console.count`).
+  - `?stress=1` at 375x812 drag frame time: 12.81ms average across 89 frames.
+  - Format panel controls live-update, Ctrl+Z undo, switching between notes, closing on bucket select or Escape, and all 14 controls >= 44px tall with no clipping at 375x812.
+
+### Not verified (Chunk A)
+- Real touch/finger feel on Android phone (handle grab on touch, Format panel touch ergonomics, pinch/drag transitions).
+- OS-level `prefers-reduced-motion: reduce` setting in a live browser.
 
 ## Part B, steps 5 to 7 & Rendering fix (done, verified in browser on 2026-12-13)
 - Rendering fix (`FIX-rendering.md`): removed `will-change: transform` from notes and buckets, replaced borders with zoom-scaled `--hair` inset box-shadows, cached dot color, woke only dragged item and descendants, and added `?stress=1` mode (300 notes, 30 buckets, 4 deep, saving off).
