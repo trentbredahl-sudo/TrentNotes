@@ -61,6 +61,7 @@ export interface View {
   zoomTo(id: Id, insets?: Insets): void;
   setTitle(id: Id, title: string): void;
   focusItem(id: Id): void;
+  load(next: Board): void;
   cameraChanged(): void;
   size(): { width: number; height: number };
   destroy(): void;
@@ -520,6 +521,37 @@ export function createView(
     },
     focusItem(id) {
       drawn.get(id)?.el.focus({ preventScroll: true });
+    },
+    load(next) {
+      const cloned: Board = JSON.parse(JSON.stringify(next));
+      board.version = cloned.version;
+      board.items = cloned.items;
+      board.trash = cloned.trash;
+
+      for (const [id, d] of [...drawn.entries()]) {
+        if (!board.items[id]) {
+          d.el.remove();
+          drawn.delete(id);
+        }
+      }
+      for (const item of Object.values(board.items)) {
+        const existing = drawn.get(item.id);
+        if (!existing) {
+          drawn.set(item.id, makeEl(item));
+        } else {
+          existing.label.textContent = item.title;
+        }
+      }
+      if (selectedId && !board.items[selectedId]) {
+        selectedId = null;
+      } else if (selectedId) {
+        drawn.get(selectedId)?.el.classList.add('selected');
+      }
+      if (heldId && !board.items[heldId]) heldId = null;
+      if (dropId && !board.items[dropId]) dropId = null;
+      restack();
+      wake();
+      emit();
     },
     cameraChanged() {
       // Called when the owner moves the camera by hand. That cancels a Fit all in flight.

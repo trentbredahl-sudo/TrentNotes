@@ -1,14 +1,13 @@
 <script lang="ts">
   import { onMount, tick as svelteTick } from 'svelte';
-  import { seedBoard } from './board/seed';
   import { createView, type Insets, type View } from './board/view';
   import { attachInput } from './board/input';
   import { pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
+  import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY } from './board/storage';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
 
-  const UI_KEY = 'tna.ui';
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
 
   function loadUi(): { open: boolean; fontSize: number } {
@@ -45,7 +44,11 @@
   let barHeight = $state(64);
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let menu = $state<{ id: string; title: string; path: string; x: number; y: number } | null>(null);
+  let notice = $state<string | null>(null);
   let lastSelId: string | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let dirtyBoard = false;
+  let dirtyCamera = false;
 
   $effect(() => {
     try {
@@ -101,26 +104,71 @@
     return { top: barHeight, left, bottom: 0 };
   }
 
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    if (!view) return;
+    if (dirtyBoard) {
+      dirtyBoard = false;
+      if (!saveBoard(view.board)) {
+        notice = 'Could not save. Browser storage is full or blocked.';
+      }
+    }
+    if (dirtyCamera) {
+      dirtyCamera = false;
+      saveCamera(view.camera);
+    }
+  }
+
+  function scheduleSave(boardChanged: boolean, cameraChanged = false) {
+    if (boardChanged) dirtyBoard = true;
+    if (cameraChanged) dirtyCamera = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 400);
+  }
+
   onMount(() => {
-    view = createView(boardEl, canvasEl, seedBoard(), { x: 0, y: 0, zoom: 1 });
-    const { width, height } = view.size();
-    view.camera.x = width / 2;
-    view.camera.y = height / 2;
+    const loaded = loadBoard();
+    if (loaded.status === 'corrupt') {
+      notice = 'The saved board could not be read. A copy was kept. Starting with an empty board.';
+    }
+    const savedCam = loadCamera();
+    view = createView(boardEl, canvasEl, loaded.board, savedCam ?? { x: 0, y: 0, zoom: 1 });
+    if (!savedCam) {
+      const { width, height } = view.size();
+      view.camera.x = width / 2;
+      view.camera.y = height / 2;
+    }
     view.cameraChanged();
-    view.hooks.change = refresh;
+    view.hooks.change = () => {
+      refresh();
+      scheduleSave(true, false);
+    };
     view.hooks.drawMode = (on) => (drawing = on);
     view.hooks.menu = openMenu;
-    view.hooks.cameraMove = () => closeMenu(false);
+    view.hooks.cameraMove = () => {
+      closeMenu(false);
+      scheduleSave(false, true);
+    };
     refresh();
     const onWindowKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && panelOpen && isPhone()) {
         panelOpen = false;
       }
     };
+    const onPageHide = () => flushSave();
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushSave();
+    };
     window.addEventListener('keydown', onWindowKey);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisChange);
     const detach = attachInput(view);
     return () => {
+      flushSave();
       window.removeEventListener('keydown', onWindowKey);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisChange);
       detach();
       view?.destroy();
     };
@@ -171,7 +219,13 @@
 <div class="shell" style:--bar-h="{barHeight}px">
   <div class="board" bind:this={boardEl}>
     <canvas class="dots" bind:this={canvasEl}></canvas>
-  </div>
+    {#if notice}
+    <div class="notice" role="status">
+      <span>{notice}</span>
+      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
+    </div>
+  {/if}
+</div>
   <form class="topbar" onsubmit={addNote} bind:clientHeight={barHeight}>
     <button
       type="button"
@@ -186,7 +240,13 @@
       <label for="new-note">New note</label>
       <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
       <button type="submit" class="add-btn" disabled={!draft.trim()}>Add</button>
+      {#if notice}
+    <div class="notice" role="status">
+      <span>{notice}</span>
+      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
+  {/if}
+</div>
     <div class="field">
       <label for="add-to">Add to</label>
       <select id="add-to" bind:value={target}>
@@ -195,12 +255,24 @@
           <option value={o.id}>{o.label}</option>
         {/each}
       </select>
+      {#if notice}
+    <div class="notice" role="status">
+      <span>{notice}</span>
+      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
     </div>
+  {/if}
+</div>
   </form>
   <div class="tools">
     <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
     <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
-  </div>
+    {#if notice}
+    <div class="notice" role="status">
+      <span>{notice}</span>
+      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
+    </div>
+  {/if}
+</div>
   <Sidebar
     open={panelOpen}
     {rows}
@@ -241,6 +313,12 @@
         view?.removeItem(id);
       }}
     />
+  {/if}
+  {#if notice}
+    <div class="notice" role="status">
+      <span>{notice}</span>
+      <button type="button" onclick={() => (notice = null)}>Dismiss</button>
+    </div>
   {/if}
 </div>
 
@@ -386,6 +464,36 @@
     flex-direction: column;
     gap: 8px;
     z-index: 15;
+  }
+
+  .notice {
+    position: fixed;
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    max-width: min(520px, calc(100vw - 24px));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--bar);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    z-index: 45;
+  }
+
+  .notice button {
+    min-height: 36px;
+    padding: 0 12px;
+    background: var(--note);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
   }
 
   @media (max-width: 700px) {

@@ -15,7 +15,7 @@ function sample(): Board {
     mk('t', 'note', 'w', 'Fix tap'),
     mk('n', 'note', 'b', 'Call Sam'),
   ];
-  const board: Board = { items: {} };
+  const board: Board = { version: 1, items: {}, trash: [] };
   for (const i of items) board.items[i.id] = i;
   return board;
 }
