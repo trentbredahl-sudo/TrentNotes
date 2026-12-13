@@ -4,8 +4,9 @@
   import { attachInput } from './board/input';
   import { pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
-  import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY } from './board/storage';
+  import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY, validateBoard } from './board/storage';
   import { createHistory } from './board/history';
+  import { boardToMarkdown } from './board/markdown';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
 
@@ -267,6 +268,48 @@
     view?.zoomTo(id, insets());
   }
 
+  function downloadFile(filename: string, content: string, mime: string) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportJson() {
+    if (!view) return;
+    downloadFile('trent-notes-board.json', JSON.stringify(view.board, null, 2), 'application/json');
+  }
+
+  function exportMarkdown() {
+    if (!view) return;
+    downloadFile('state.md', boardToMarkdown(view.board), 'text/markdown;charset=utf-8');
+  }
+
+  async function importFile(file: File) {
+    if (!view) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      notice = 'That file is not a Trent Notes board.';
+      return;
+    }
+    const valid = validateBoard(parsed);
+    if (!valid) {
+      notice = 'That file is not a Trent Notes board.';
+      return;
+    }
+    if (!window.confirm('Replace the current board? You can undo this.')) return;
+    history.push(view.board);
+    syncHistory();
+    view.load(valid);
+  }
+
   function openMenu(id: string, x: number, y: number) {
     if (!view) return;
     const item = view.board.items[id];
@@ -408,6 +451,9 @@
     onRedo={doRedo}
     onRestore={(idx) => view?.restoreTrash(idx)}
     onEmptyTrash={() => view?.emptyTrash()}
+    onExportJson={exportJson}
+    onImportFile={importFile}
+    onExportMarkdown={exportMarkdown}
     onToggle={toggleRow}
     onSelect={(id) => view?.setSelected(id)}
     onZoom={zoomFromTree}

@@ -22,6 +22,9 @@
     onRedo: () => void;
     onRestore: (index: number) => void;
     onEmptyTrash: () => void;
+    onExportJson: () => void;
+    onImportFile: (file: File) => void;
+    onExportMarkdown: () => void;
     onToggle: (id: string) => void;
     onSelect: (id: string) => void;
     onZoom: (id: string) => void;
@@ -45,6 +48,9 @@
     onRedo,
     onRestore,
     onEmptyTrash,
+    onExportJson,
+    onImportFile,
+    onExportMarkdown,
     onToggle,
     onSelect,
     onZoom,
@@ -57,6 +63,7 @@
   const DOUBLE_MS = 350;
   let tab = $state<'tree' | 'bin'>('tree');
   let confirmEmpty = $state(false);
+  let fileInput = $state<HTMLInputElement | undefined>();
   let renamingId = $state<string | null>(null);
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let holdStart = { x: 0, y: 0 };
@@ -215,6 +222,25 @@
       <button type="button" class="bin-trigger" onclick={() => { tab = 'bin'; confirmEmpty = false; }}>
         Recycle bin ({trash.length})
       </button>
+      <div class="board-io" aria-label="Board">
+        <span class="board-io-label">Board</span>
+        <div class="board-io-btns">
+          <button type="button" onclick={onExportJson}>Export board</button>
+          <button type="button" onclick={() => fileInput?.click()}>Import board</button>
+          <button type="button" onclick={onExportMarkdown}>Export Markdown</button>
+        </div>
+        <input
+          bind:this={fileInput}
+          type="file"
+          accept=".json,application/json"
+          class="sr-only"
+          onchange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (f) onImportFile(f);
+          }}
+        />
+      </div>
       <p class="hint">Double click to zoom to an item. Hold to rename.</p>
     </div>
   {:else}
@@ -474,6 +500,39 @@
 
   .bin-trigger:hover {
     background: #262a30;
+  }
+
+  .board-io {
+    padding: 8px 10px;
+    border-top: 1px solid var(--bar-border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .board-io-label {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  .board-io-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .board-io-btns button {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 0 10px;
+    background: var(--note);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
   }
 
   .bin-head {
