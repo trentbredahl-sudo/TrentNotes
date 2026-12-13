@@ -147,6 +147,15 @@
     <canvas class="dots" bind:this={canvasEl}></canvas>
   </div>
   <form class="topbar" onsubmit={addNote} bind:clientHeight={barHeight}>
+    <button
+      type="button"
+      class="sidebar-toggle"
+      aria-expanded={panelOpen}
+      aria-label={panelOpen ? 'Hide details' : 'Show details'}
+      onclick={() => (panelOpen = !panelOpen)}
+    >
+      <span class="glyph" aria-hidden="true"></span>
+    </button>
     <div class="field grow">
       <label for="new-note">New note</label>
       <input id="new-note" type="text" placeholder="Type a note, press Enter" autocomplete="off" bind:value={draft} />
@@ -160,10 +169,11 @@
         {/each}
       </select>
     </div>
+  </form>
+  <div class="tools">
     <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
     <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
-    <button type="button" class="toggle" aria-pressed={panelOpen} onclick={() => (panelOpen = !panelOpen)}>Details</button>
-  </form>
+  </div>
   <Sidebar
     open={panelOpen}
     {rows}
@@ -197,10 +207,10 @@
     left: 0;
     right: 0;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 8px 12px;
-    padding: 10px 12px;
+    gap: 10px;
+    padding: 8px 12px;
     background: var(--bar);
     border-bottom: 1px solid var(--bar-border);
     z-index: 20;
@@ -214,7 +224,7 @@
   }
 
   .field.grow {
-    flex: 1 1 220px;
+    flex: 1 1 0;
   }
 
   .topbar label {
@@ -256,6 +266,7 @@
   }
 
   .topbar button,
+  .tools button,
   .strip button {
     min-height: 44px;
     padding: 0 16px;
@@ -269,20 +280,61 @@
   }
 
   .topbar button:hover,
+  .tools button:hover,
   .strip button:hover {
     background: #454c55;
   }
 
   .topbar button:focus-visible,
+  .tools button:focus-visible,
   .strip button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 
-  .topbar .toggle[aria-pressed='true'] {
+  .sidebar-toggle {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .sidebar-toggle[aria-expanded='true'],
+  .tools .toggle[aria-pressed='true'] {
     border-color: var(--accent);
     color: var(--accent);
     font-weight: 600;
+  }
+
+  .glyph {
+    display: block;
+    width: 18px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-radius: 3px;
+    position: relative;
+  }
+
+  .glyph::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 4px;
+    width: 2px;
+    background: currentColor;
+  }
+
+  .tools {
+    position: absolute;
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 15;
   }
 
   .strip {
@@ -321,13 +373,23 @@
     text-overflow: ellipsis;
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 700px) {
+    .topbar {
+      gap: 8px;
+      padding: 8px 10px;
+    }
+
     .topbar label {
       position: absolute;
       width: 1px;
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+    }
+
+    .topbar select {
+      max-width: 120px;
+      width: 120px;
     }
   }
 </style>
