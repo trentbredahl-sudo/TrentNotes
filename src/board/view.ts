@@ -1,9 +1,17 @@
-import type { Block, Board, Camera, Face, Id, Item, Link } from './types';
+import type { Block, Board, Camera, Face, Id, Item, Link, OptionList } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
 import { snapStep, snapValue, type Box, type GuideLine } from './snap';
 import { addLink as addLinkToBoard, liveLinks, removeLink as removeLinkFromBoard } from './links';
+import {
+  addList as addListToBoard,
+  addOption as addOptionToBoard,
+  removeList as removeListFromBoard,
+  removeOption as removeOptionFromBoard,
+  renameList as renameListInBoard,
+  renameOption as renameOptionInBoard,
+} from './lists';
 import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, type Pt } from './strings';
 import { fitCamera, screenToWorld, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, labelOf, reparent } from './model';
@@ -87,6 +95,12 @@ export interface View {
   setDoc(id: Id, doc: Block[], tag?: string): void;
   setFace(id: Id, patch: Partial<Face>, tag?: string): void;
   fitToText(id: Id): void;
+  addList(name: string): OptionList;
+  renameList(id: Id, name: string): void;
+  removeList(id: Id): void;
+  addOption(listId: Id, option: string): void;
+  removeOption(listId: Id, option: string): void;
+  renameOption(listId: Id, from: string, to: string): void;
   focusItem(id: Id): void;
   load(next: Board): void;
   cameraChanged(): void;
@@ -1051,6 +1065,49 @@ export function createView(
       item.w = noteWidth(item.title, faceOf(item).size);
       item.h = NOTE_H;
       commit(id);
+    },
+    addList(name) {
+      hooks.beforeChange?.();
+      const list = addListToBoard(board, newId('list'), name);
+      emit();
+      return list;
+    },
+    renameList(id, name) {
+      const existing = board.lists.find((l) => l.id === id);
+      const trimmed = name.trim();
+      if (!existing || !trimmed || existing.name === trimmed) return;
+      hooks.beforeChange?.(`lists-name-${id}`);
+      renameListInBoard(board, id, trimmed);
+      emit();
+    },
+    removeList(id) {
+      if (!board.lists.some((l) => l.id === id)) return;
+      hooks.beforeChange?.();
+      removeListFromBoard(board, id);
+      emit();
+    },
+    addOption(listId, option) {
+      const list = board.lists.find((l) => l.id === listId);
+      const v = option.trim();
+      if (!list || !v || list.options.includes(v)) return;
+      hooks.beforeChange?.();
+      addOptionToBoard(board, listId, v);
+      emit();
+    },
+    removeOption(listId, option) {
+      const list = board.lists.find((l) => l.id === listId);
+      if (!list || !list.options.includes(option)) return;
+      hooks.beforeChange?.();
+      removeOptionFromBoard(board, listId, option);
+      emit();
+    },
+    renameOption(listId, from, to) {
+      const list = board.lists.find((l) => l.id === listId);
+      const next = to.trim();
+      if (!list || !next || next === from || !list.options.includes(from)) return;
+      hooks.beforeChange?.();
+      renameOptionInBoard(board, listId, from, next);
+      emit();
     },
     focusItem(id) {
       drawn.get(id)?.el.focus({ preventScroll: true });

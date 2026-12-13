@@ -156,6 +156,11 @@
     }
   });
 
+  const optionLists = $derived.by(() => {
+    version;
+    return view ? view.board.lists.map((l) => ({ id: l.id, name: l.name, options: [...l.options] })) : [];
+  });
+
   const trashList = $derived.by(() => {
     version;
     if (!view) return [];
@@ -515,6 +520,7 @@
     open={panelOpen}
     {rows}
     trash={trashList}
+    lists={optionLists}
     selectedId={sel?.id ?? null}
     {fontSize}
     {canUndo}
@@ -527,6 +533,12 @@
     onOpenNote={openNote}
     onRestore={(idx) => view?.restoreTrash(idx)}
     onEmptyTrash={() => view?.emptyTrash()}
+    onAddList={(name) => view?.addList(name)}
+    onRenameList={(id, name) => view?.renameList(id, name)}
+    onRemoveList={(id) => view?.removeList(id)}
+    onAddOption={(listId, opt) => view?.addOption(listId, opt)}
+    onRemoveOption={(listId, opt) => view?.removeOption(listId, opt)}
+    onRenameOption={(listId, from, to) => view?.renameOption(listId, from, to)}
     onExportJson={exportJson}
     onImportFile={importFile}
     onExportMarkdown={exportMarkdown}
