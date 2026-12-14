@@ -18,11 +18,11 @@ interface Ptr {
   y: number;
 }
 
-type Part = 'title' | 'handle' | 'knot' | null;
+type Part = 'title' | 'handle' | 'knot' | 'check' | null;
 
 type Mode =
   | { kind: 'none' }
-  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number; second: boolean }
+  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number; second: boolean; line: number }
   | { kind: 'pan'; lastX: number; lastY: number }
   | { kind: 'marquee'; startX: number; startY: number }
   | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number; group: Id[] }
@@ -168,7 +168,9 @@ export function attachInput(view: View): () => void {
     }
     const id = view.itemIdAt(e.target);
     const raw = view.partAt(e.target);
-    const part: Part = raw === 'title' || raw === 'handle' || raw === 'knot' ? raw : null;
+    const part: Part = raw === 'title' || raw === 'handle' || raw === 'knot' || raw === 'check' ? raw : null;
+    const checkEl = part === 'check' ? ((e.target as HTMLElement).closest('[data-line]') as HTMLElement | null) : null;
+    const line = checkEl ? Number(checkEl.dataset.line) : -1;
     const pressed = id ? view.board.items[id] : null;
     const blank = !pressed || (pressed.kind === 'bucket' && part === null);
     // The second press of a double tap on empty canvas: dragging it draws a selection box.
@@ -176,7 +178,7 @@ export function attachInput(view: View): () => void {
       blank &&
       performance.now() - lastBlankTap.time < DOUBLE_TAP_MS &&
       Math.hypot(p.x - lastBlankTap.x, p.y - lastBlankTap.y) <= 24;
-    mode = { kind: 'press', id, part, startX: p.x, startY: p.y, second };
+    mode = { kind: 'press', id, part, startX: p.x, startY: p.y, second, line };
     if (id && part !== 'knot' && part !== 'handle' && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
       cancelHold();
       const cx = e.clientX;
@@ -413,6 +415,12 @@ export function attachInput(view: View): () => void {
             lastBlankTap = isBlank && !view.drawMode ? { x: p.x, y: p.y, time: now } : { x: 0, y: 0, time: 0 };
           }
         }
+      } else if (mode.part === 'check' && mode.line >= 0) {
+        // A tap on a pad checkbox ticks it and does nothing else.
+        view.setSelectedLink(null);
+        view.toggleCheck(item.id, mode.line);
+        lastTap = { id: null, time: 0 };
+        lastBlankTap = { x: 0, y: 0, time: 0 };
       } else {
         view.setSelectedLink(null);
         view.setSelected(id);

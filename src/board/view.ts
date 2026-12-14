@@ -17,6 +17,7 @@ import { fitCamera, screenToWorld, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
+import { parsePadLines, toggleCheckLine } from './checks';
 import { faceOf, setFace as applyFacePatch } from './face';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
@@ -75,6 +76,8 @@ export interface View {
   commit(anchorId?: Id): void;
   itemIdAt(target: EventTarget | null): Id | null;
   partAt(target: EventTarget | null): string | null;
+  /** Ticks or unticks a checkbox line in a pad. One undo step. */
+  toggleCheck(id: Id, line: number): void;
   setHeld(id: Id | null): void;
   setSelected(id: Id | null): void;
   /** The primary selected item: the one Same size copies and the group snaps by. */
@@ -223,12 +226,39 @@ export function createView(
     d.el.style.setProperty('--fs', `${f.size}px`);
   }
 
+  /** Draws an item's text. Pad lines that start with [ ] or [x] get a tappable checkbox. */
+  function paintLabel(item: Item, label: HTMLElement): void {
+    const lines = item.kind === 'note' && item.mode === 'pad' ? parsePadLines(item.title) : null;
+    if (!lines || !lines.some((l) => l.check !== null)) {
+      label.textContent = item.title;
+      return;
+    }
+    label.textContent = '';
+    lines.forEach((line, i) => {
+      if (i > 0) label.append('\n');
+      if (line.check === null) {
+        label.append(line.text);
+        return;
+      }
+      const box = document.createElement('span');
+      box.className = 'pad-check';
+      box.dataset.part = 'check';
+      box.dataset.line = String(i);
+      box.setAttribute('role', 'checkbox');
+      box.setAttribute('aria-checked', String(line.check));
+      const text = document.createElement('span');
+      text.className = line.check ? 'pad-line done' : 'pad-line';
+      text.textContent = line.text;
+      label.append(box, text);
+    });
+  }
+
   function makeEl(item: Item): Drawn {
     const el = document.createElement('div');
     el.dataset.id = item.id;
     el.tabIndex = 0;
     const label = document.createElement('span');
-    label.textContent = item.title;
+    paintLabel(item, label);
     if (item.kind === 'note') {
       el.className = 'note';
       const face = document.createElement('div');
@@ -725,7 +755,7 @@ export function createView(
       if (save && v && v !== item.title) {
         hooks.beforeChange?.();
         item.title = v;
-        d.label.textContent = v;
+        paintLabel(item, d.label);
         if (item.kind === 'note' && !item.sized) item.w = noteWidth(v, faceOf(item).size);
       }
       input.remove();
@@ -793,7 +823,7 @@ export function createView(
       if (save && v.trim() && v !== item.title) {
         hooks.beforeChange?.();
         item.title = v;
-        d.label.textContent = v;
+        paintLabel(item, d.label);
         if (!item.sized) item.w = noteWidth(v, faceOf(item).size);
       }
       ta.remove();
@@ -972,7 +1002,7 @@ export function createView(
     const rest = sourceText.trimEnd();
     if (src && d && rest.trim() && rest !== src.title) {
       src.title = rest;
-      d.label.textContent = rest;
+      paintLabel(src, d.label);
     }
     const item = noteAt(text, 'pad', worldX, worldY);
     board.items[item.id] = item;
@@ -1121,6 +1151,18 @@ export function createView(
       if (mode === 'pad') item.mode = 'pad';
       else delete item.mode;
       applyFace(item, d);
+      paintLabel(item, d.label);
+      commit(id);
+    },
+    toggleCheck(id, line) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note' || item.mode !== 'pad') return;
+      const next = toggleCheckLine(item.title, line);
+      if (next === item.title) return;
+      hooks.beforeChange?.();
+      item.title = next;
+      paintLabel(item, d.label);
       commit(id);
     },
     commit,
@@ -1372,7 +1414,7 @@ export function createView(
       if (!item || !d || !v || v === item.title) return;
       hooks.beforeChange?.(tag);
       item.title = v;
-      d.label.textContent = v;
+      paintLabel(item, d.label);
       if (item.kind === 'note' && !item.sized) item.w = noteWidth(v, faceOf(item).size);
       commit(id);
     },
@@ -1484,7 +1526,7 @@ export function createView(
         if (!existing) {
           drawn.set(item.id, makeEl(item));
         } else {
-          existing.label.textContent = item.title;
+          paintLabel(item, existing.label);
           applyFace(item, existing);
           applyTint(item, existing);
         }

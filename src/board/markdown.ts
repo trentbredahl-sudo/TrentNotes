@@ -2,15 +2,23 @@ import type { Block, Board, Id, Item } from './types';
 import { childrenOf, labelOf, pathOf } from './model';
 import { isEmptyDoc } from './doc';
 import { liveLinks } from './links';
+import { parsePadLines } from './checks';
 
 const byName = (a: Item, b: Item) =>
   labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
 
 function padLines(n: Item): string[] {
-  return n.title
-    .split(/\r?\n/)
-    .map((l) => l.trim())
+  return parsePadLines(n.title.replace(/\r\n/g, '\n'))
+    .map((l) => (l.check === null ? l.text.trim() : `- [${l.check ? 'x' : ' '}] ${l.text.trim()}`))
     .filter((l) => l.length > 0);
+}
+
+function simpleLine(n: Item): string {
+  if (n.mode === 'pad') {
+    const only = padLines(n)[0] ?? '';
+    if (only.startsWith('- [')) return only;
+  }
+  return `- ${labelOf(n)}`;
 }
 
 function isSimpleNote(n: Item): boolean {
@@ -74,7 +82,7 @@ function renderBucketNotes(notes: Item[], out: string[]): void {
   const detailed = sorted.filter((n) => !isSimpleNote(n));
 
   for (const n of simple) {
-    out.push(`- ${labelOf(n)}`);
+    out.push(simpleLine(n));
   }
 
   for (const n of detailed) {
