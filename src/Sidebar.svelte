@@ -2,6 +2,8 @@
   import type { Row } from './board/tree';
   import type { OptionList } from './board/types';
   import Settings from './Settings.svelte';
+  import SyncPanel from './SyncPanel.svelte';
+  import type { SyncState } from './sync/controller';
 
   export interface TrashView {
     index: number;
@@ -41,6 +43,12 @@
     onRename: (id: string, title: string, tag?: string) => void;
     onFont: (delta: number) => void;
     onMenu?: (id: string, x: number, y: number) => void;
+    sync: {
+      state: SyncState;
+      onConnect: (repo: string, token: string) => Promise<string | null>;
+      onSyncNow: () => void;
+      onForget: () => void;
+    };
   }
 
   let {
@@ -75,6 +83,7 @@
     onRename,
     onFont,
     onMenu,
+    sync,
   }: Props = $props();
 
   const HOLD_MS = 500;
@@ -311,9 +320,13 @@
   {:else}
     <div class="bin-head">
       <button type="button" onclick={() => { tab = 'tree'; }}>Back to list</button>
-      <span class="settings-title">Dropdown lists</span>
+      <span class="settings-title">Settings</span>
     </div>
+    {#snippet syncTop()}
+      <SyncPanel status={sync.state} onConnect={sync.onConnect} onSyncNow={sync.onSyncNow} onForget={sync.onForget} />
+    {/snippet}
     <Settings
+      top={syncTop}
       {lists}
       {onAddList}
       {onRenameList}

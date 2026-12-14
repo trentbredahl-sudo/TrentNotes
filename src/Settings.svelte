@@ -1,7 +1,10 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { OptionList } from './board/types';
 
   interface Props {
+    /** Extra settings shown first (the sidebar puts Sync here). */
+    top?: Snippet;
     lists: OptionList[];
     onAddList: (name: string) => void;
     onRenameList: (id: string, name: string) => void;
@@ -12,6 +15,7 @@
   }
 
   let {
+    top,
     lists,
     onAddList,
     onRenameList,
@@ -26,6 +30,10 @@
 </script>
 
 <div class="settings-body">
+  {#if top}
+    {@render top()}
+    <h3 class="lists-title">Dropdown lists</h3>
+  {/if}
   {#each lists as list (list.id)}
     <section class="list-card" aria-label={list.name}>
       <div class="list-head">
@@ -238,6 +246,13 @@
   .add-list-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .lists-title {
+    margin: 8px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
   }
 
   .shortcuts {

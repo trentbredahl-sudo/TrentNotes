@@ -80,6 +80,8 @@ export interface View {
   /** The primary selected item: the one Same size copies and the group snaps by. */
   getSelected(): Id | null;
   getSelectedIds(): Id[];
+  /** True while an item is held or a rename or pad edit is open. Sync waits before replacing the board. */
+  isBusy(): boolean;
   setSelection(ids: Id[], primary?: Id | null): void;
   toggleSelected(id: Id): void;
   showMarquee(r: { x: number; y: number; w: number; h: number } | null): void;
@@ -1144,6 +1146,7 @@ export function createView(
     setSelected,
     getSelected: () => selectedId,
     getSelectedIds: () => [...selectedIds],
+    isBusy: () => renaming || heldId !== null,
     setSelection,
     toggleSelected(id) {
       if (!board.items[id]) return;

@@ -9,6 +9,9 @@
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
   import { faceOf } from './board/face';
+  import { createSyncController, localStore, type SyncController, type SyncState } from './sync/controller';
+  import { githubClient } from './sync/github';
+  import type { Board } from './board/types';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
   import Format from './Format.svelte';
@@ -85,6 +88,16 @@
   let dirtyBoard = false;
   let dirtyCamera = false;
   const history = createHistory();
+  let sync: SyncController | null = null;
+  let syncState = $state<SyncState>({ phase: 'off', repo: null, lastSyncAt: null, message: null });
+  let resolving = $state(false);
+
+  async function resolveConflict(keep: 'theirs' | 'mine') {
+    if (!sync || resolving) return;
+    resolving = true;
+    await sync.resolve(keep);
+    resolving = false;
+  }
 
   function syncHistory() {
     canUndo = history.canUndo();
@@ -326,6 +339,7 @@
     view.hooks.change = () => {
       refresh();
       scheduleSave(true, false);
+      sync?.changed();
     };
     view.hooks.openNote = (id) => openNote(id);
     view.hooks.drawMode = (on) => (drawing = on);
@@ -363,10 +377,43 @@
         }
       }
     };
-    const onPageHide = () => flushSave();
-    const onVisChange = () => {
-      if (document.visibilityState === 'hidden') flushSave();
+    if (!stressMode) {
+      const v = view;
+      sync = createSyncController({
+        host: {
+          getBoard: () => v.board,
+          applyRemote: (board: Board) => {
+            v.load(board);
+            // Undo steps belong to the board that was replaced.
+            history.clear();
+            syncHistory();
+            dirtyBoard = true;
+            flushSave();
+          },
+          isBusy: () => v.isBusy() || Boolean((document.activeElement as HTMLElement | null)?.isContentEditable),
+          isVisible: () => document.visibilityState === 'visible',
+          device: () => (window.matchMedia('(pointer: coarse)').matches ? 'phone' : 'PC'),
+          onState: (s) => (syncState = s),
+        },
+        store: localStore(),
+        makeClient: (owner, name, token) => githubClient(owner, name, token),
+      });
+      sync.start();
+    }
+    const onPageHide = () => {
+      flushSave();
+      sync?.flush();
     };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSave();
+        sync?.flush();
+      } else {
+        void sync?.syncNow();
+      }
+    };
+    const onOnline = () => void sync?.syncNow();
+    window.addEventListener('online', onOnline);
     const mq = window.matchMedia('(max-width: 700px)');
     const onMq = () => {
       phone = mq.matches;
@@ -383,6 +430,8 @@
     const detach = attachInput(view);
     return () => {
       flushSave();
+      sync?.dispose();
+      window.removeEventListener('online', onOnline);
       mq.removeEventListener('change', onMq);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onWindowKey);
@@ -690,6 +739,12 @@
     onRename={(id, title, tag) => view?.setTitle(id, title, tag)}
     onFont={(d) => (fontSize = Math.min(28, Math.max(12, fontSize + d)))}
     onMenu={openMenu}
+    sync={{
+      state: syncState,
+      onConnect: (repo, token) => sync?.connect(repo, token) ?? Promise.resolve('Sync is off in stress mode.'),
+      onSyncNow: () => void sync?.syncNow(),
+      onForget: () => sync?.forget(),
+    }}
   />
   {#if openNoteData}
     <Notepad
@@ -817,7 +872,15 @@
       }}
     />
   {/if}
-  {#if notice}
+  {#if syncState.phase === 'conflict'}
+    <div class="notice conflict" role="alert">
+      <span>{syncState.message} Which board should both devices use? The other copy is saved as a backup in the data repo.</span>
+      <div class="conflict-actions">
+        <button type="button" disabled={resolving} onclick={() => resolveConflict('theirs')}>Use other copy</button>
+        <button type="button" disabled={resolving} onclick={() => resolveConflict('mine')}>Keep mine</button>
+      </div>
+    </div>
+  {:else if notice}
     <div class="notice" role="status">
       <span>{notice}</span>
       <button type="button" onclick={() => (notice = null)}>Dismiss</button>
@@ -1045,6 +1108,26 @@
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .notice.conflict {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .conflict-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .conflict-actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .conflict-actions button:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .link-remove {
