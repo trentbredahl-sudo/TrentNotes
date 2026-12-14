@@ -1,10 +1,33 @@
 # STATE
 
 ## Now
-Plan 4, Chunk A (ending at Stop 1) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 1 for the owner to try the continuous TipTap notepad, dropdown/table atom nodes, and notepad Settings button on PC and phone.
+Plan 4 (Chunks A and B, ending at Stop 2) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to test colours, see-through fills, double-tap canvas capture, phone layout, and Duplicate on PC and phone.
 
 ## Next
-After the owner tests Chunk A on PC and phone, start `PLAN-4B.md` (colours, see-through fills, and quality-of-life sweep) in a fresh session.
+After the owner tests Plan 4 on PC and phone, plan Plan 5 (multi-select, drag text out of pads, and Google Drive / LLM sync).
+
+## Plan 4, Chunk B (done, verified in browser on 2026-12-13)
+- B1: Added `Tint` type and optional `color` and `clear` fields on `Item` in `src/board/types.ts`, added pure `src/board/tints.ts`, validated both fields in `src/board/storage.ts`, and added round-trip validation tests in `tests/storage.test.ts`.
+- B2: Added 8 muted tint pairs (fill and ring) and see-through fill rules (55% notes, 35% buckets) in `src/styles.css` (all fills exceed 7:1 contrast against `--text`), added `applyTint` and `setTint` in `src/board/view.ts`, and added 10px tint dots on coloured rows in `Sidebar.svelte`.
+- B3: Added a 3x3 radio colour swatch grid (Default + 8 tints) and **See-through** checkbox to `Menu.svelte` with live apply, coalesced `'tint-' + id` undo, native radio arrow navigation, and scrollable overflow on small screens.
+- B4: Added `view.reveal(id, insets)` to slide open portals into view beside the desktop notepad, shifted `.tools`, `Format.svelte`, and `.notice` left by `--right-inset` with 180ms transition (disabled under reduced motion), and added **Undo** and **Redo** buttons to the canvas tools.
+- B5: Folded phone canvas tools into **Undo** and **Tools** popover (staying open on Snap, closing on other choices/outside tap/Escape), kept the phone sidebar closed on load without overwriting the desktop preference, and widened the phone top-bar note input to 130px at 375px wide (61px tall, single row, `enterkeyhint="done"`).
+- B6: Added double-tap on empty canvas or bucket body to open `view.promptNewNote` (portal or pad following last-used mode, snapped, parented to deepest bucket, Escape leaves nothing and adds no undo step), added `reveal` when adding notes from the top bar, and made Escape clear canvas selection when nothing else is open.
+- B7: Made holding any tree row open the menu, updated the tree hint text, added pure `duplicateTree` in `src/board/model.ts` with unit tests plus **Duplicate** in `Menu.svelte` and `view.ts`, and added the verified **Keyboard shortcuts** section to `Settings.svelte`.
+- Stop 2: Added tints and see-through fills to a share of notes and buckets in `src/board/stress.ts` (84 tinted, 42 see-through).
+
+### Verified (Plan 4, Chunk B)
+- Automated: `npm test` (72 tests across 16 files), `npm run check` (0 errors, 0 warnings), and `npm run build` all pass.
+- Chrome 1280x800 and 375x812 (0 console errors across all checks):
+  - Hold/right-click menu shows 9 radio swatches, See-through checkbox, and Duplicate; picking multiple colours and See-through applies live while keeping the menu open, shows tree dots, reverts in one canvas Undo step, restores with Redo, and persists across reload.
+  - Duplicating a tinted note via menu creates a tinted copy; `duplicateTree` subtree deep-copy verified by unit tests.
+  - Double-tap empty canvas opens note prompt, Escape leaves nothing behind, typing + Enter creates a note; Escape clears canvas selection.
+  - Desktop notepad shifts `.tools` clear to the left (`toolsRight: 708` vs `notepadLeft: 720`); tree hint and 9 keyboard shortcuts verified in Settings.
+  - Phone 375x812: sidebar starts closed (even after opening and reloading), canvas shows Undo and Tools buttons, Tools popover stays open on Snap and closes on Fit all, top bar is 61px tall with note input 130px wide and zero horizontal overflow.
+  - `?stress=1` at 375x812 with 84 tinted and 42 see-through items: 10.29ms average drag frame time across 170 frames.
+
+### Not verified (Plan 4, Chunk B)
+- Real Android phone touch feel (double-tap empty canvas without browser zoom, 500ms finger hold on bubbles and tree rows, soft keyboard Enter submission in top bar).
 
 ## Plan 4, Chunk A (done, verified in browser on 2026-12-13)
 - A1: Installed TipTap 3 (`3.35.2`): `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, and `@tiptap/extension-list` (`TaskList` and `TaskItem` come from `@tiptap/extension-list`). Built JS grew from 141.96 kB (48.82 kB gzip) to 534.43 kB (173.68 kB gzip), a +392.47 kB (+124.86 kB gzip) change.
