@@ -1,6 +1,15 @@
 # TrentNotesApp
 
-Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. Current plan: `PLAN-5.md` (index) with chunk files `PLAN-5A.md` and `PLAN-5B.md`. One chunk per fresh session. `PLAN.md`, `PLAN-2.md`, `FIX-rendering.md`, `PLAN-3.md` (`3A`, `3B`, `3C`) and `PLAN-4.md` (`4A`, `4B`) are finished and kept for reference.
+Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. It is also the tracker for every project in `C:\GeneralProjects`. This app's own state, bugs and features are on its TrentNotesApp board (`node tools/board.mjs show TrentNotesApp`); history is in `git log`.
+
+## Git
+- `origin` is the public `trentbredahl-sudo/TrentNotes`; plain `git push` works (`gh` is not signed in).
+- `old-private` is the old private repo with the pre-rewrite history, which contains the personal email. Never push to it, never merge it, and never make it public.
+
+## Visual choices
+- Dark neutral palette, all in CSS variables (a draft; the owner has not picked colours). One light-blue accent, only for selection, drop target, draw mode and focus.
+- Dot grid and spring motion are the identity. Only the dragged item has a shadow. Deeper buckets are slightly lighter.
+- Buttons are real elements, 44px tall, with visible focus rings.
 
 ## Layout
 - `src/board/` is plain TypeScript and never imports Svelte or TipTap. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, `pmdoc`, `tints`, `select`, `sync`, `boards`, `checks`, and `markdown` are pure (no DOM) and unit tested.
