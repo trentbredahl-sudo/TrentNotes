@@ -55,7 +55,7 @@
       list: BoardMeta[]; // all, including ones in the bin
       openId: string;
       onSwitch: (id: string) => void;
-      onCreate: (name: string) => void;
+      onCreate: (name: string, project: boolean) => void;
       onRename: (id: string, name: string) => void;
       onDelete: (id: string) => void;
       onRestore: (id: string) => void;

@@ -7,6 +7,8 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 - TipTap is used only inside `src/notepad/`.
 - `src/sync/` talks to GitHub (`github.ts`, plain fetch) and runs the sync rules (`controller.ts`, tested with a fake repo in `tests/sync-controller.test.ts`). The token lives only in the browser (`tna.sync.token`). Agents never ask for, read or handle it.
 - `public/sw.js` (offline) and `public/manifest.webmanifest` make the app installable. Icons come from `node scripts/make-icons.mjs`.
+- `src/board/project.ts` (pure) builds project boards: the State pad, the six stage buckets and their flow arrows, and adds, finds and moves cards.
+- `tools/board.mjs` is the agents' board writer (Node built-ins only; it loads `src/board/*.ts` through Node's type stripping). It works on the local clone `C:/GeneralProjects/TrentNotesData` and commits and pushes each change. The workspace `AGENTS.md` ("Tracking") has the rules.
 - `src/App.svelte` is only the shell (top bar and tool cluster).
 - All colours are CSS variables at the top of `src/styles.css`.
 

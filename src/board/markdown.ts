@@ -3,6 +3,7 @@ import { childrenOf, labelOf, pathOf } from './model';
 import { isEmptyDoc } from './doc';
 import { liveLinks } from './links';
 import { parsePadLines } from './checks';
+import { findState } from './project';
 
 const byName = (a: Item, b: Item) =>
   labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
@@ -99,20 +100,47 @@ function noteRef(board: Board, id: Id): string {
   return path.length ? `${path.join(' > ')} > ${label}` : label;
 }
 
+/** Sibling buckets in flow order: each chain of arrows from its start, then the rest by name. */
+function flowOrder(board: Board, buckets: Item[]): Item[] {
+  const ids = new Set(buckets.map((b) => b.id));
+  const flows = liveLinks(board).filter((l) => l.flow && ids.has(l.a) && ids.has(l.b));
+  const hasIn = new Set(flows.map((l) => l.b));
+  const out: Item[] = [];
+  const seen = new Set<Id>();
+  const visit = (b: Item) => {
+    if (seen.has(b.id)) return;
+    seen.add(b.id);
+    out.push(b);
+    for (const l of flows) if (l.a === b.id) visit(board.items[l.b]);
+  };
+  const sorted = [...buckets].sort(byName);
+  for (const b of sorted) if (!hasIn.has(b.id) && flows.some((l) => l.a === b.id)) visit(b);
+  for (const b of sorted) visit(b);
+  return out;
+}
+
 /** One-way Markdown export of the board (excludes recycle bin). */
 export function boardToMarkdown(board: Board): string {
   const out: string[] = ['# Trent Notes'];
 
-  const topNotes = childrenOf(board, null).filter((i) => i.kind === 'note');
+  // The State pad comes first, in full.
+  const state = findState(board);
+  if (state) {
+    out.push('', '## State');
+    for (const line of padLines(state).slice(1)) out.push(line);
+  }
+
+  const topNotes = childrenOf(board, null).filter((i) => i.kind === 'note' && i.id !== state?.id);
   if (topNotes.length) {
     out.push('', '## Top level');
     renderBucketNotes(topNotes, out);
   }
 
   const walkBuckets = (parent: Id | null, prefix: string[]): void => {
-    const buckets = childrenOf(board, parent)
-      .filter((i) => i.kind === 'bucket')
-      .sort(byName);
+    const buckets = flowOrder(
+      board,
+      childrenOf(board, parent).filter((i) => i.kind === 'bucket'),
+    );
     for (const b of buckets) {
       const path = [...prefix, b.title];
       out.push('', `## ${path.join(' > ')}`);
@@ -126,7 +154,7 @@ export function boardToMarkdown(board: Board): string {
   const links = liveLinks(board);
   if (links.length) {
     const linkLines = links
-      .map((l) => `${noteRef(board, l.a)} <-> ${noteRef(board, l.b)}`)
+      .map((l) => `${noteRef(board, l.a)} ${l.flow ? '->' : '<->'} ${noteRef(board, l.b)}`)
       .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
     out.push('', '## Links');
     for (const line of linkLines) {

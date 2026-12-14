@@ -5,23 +5,27 @@
     boards: BoardMeta[]; // live boards only
     openId: string;
     onSwitch: (id: string) => void;
-    onCreate: (name: string) => void;
+    onCreate: (name: string, project: boolean) => void;
     onRename: (id: string, name: string) => void;
     onDelete: (id: string) => void;
   }
 
   let { boards, openId, onSwitch, onCreate, onRename, onDelete }: Props = $props();
 
-  let step = $state<'idle' | 'new' | 'rename' | 'delete'>('idle');
+  let step = $state<'idle' | 'new' | 'project' | 'rename' | 'delete'>('idle');
+  const naming = $derived(step === 'new' || step === 'project');
   let draft = $state('');
   const current = $derived(boards.find((b) => b.id === openId));
+  const placeholder = $derived(
+    step === 'project' ? 'Project name' : step === 'new' ? 'New board name' : 'Board name',
+  );
 
   function focusSelect(node: HTMLInputElement) {
     node.focus();
     node.select();
   }
 
-  function begin(next: 'new' | 'rename' | 'delete') {
+  function begin(next: 'new' | 'project' | 'rename' | 'delete') {
     step = next;
     draft = next === 'rename' ? (current?.name ?? '') : '';
   }
@@ -30,7 +34,7 @@
     e.preventDefault();
     const name = draft.trim();
     if (!name) return;
-    if (step === 'new') onCreate(name);
+    if (naming) onCreate(name, step === 'project');
     else if (step === 'rename' && current && name !== current.name) onRename(current.id, name);
     step = 'idle';
   }
@@ -54,6 +58,7 @@
   {#if step === 'idle'}
     <div class="row">
       <button type="button" aria-label="New board" onclick={() => begin('new')}>New</button>
+      <button type="button" aria-label="New project board" onclick={() => begin('project')}>Project</button>
       <button type="button" onclick={() => begin('rename')}>Rename</button>
       <button type="button" onclick={() => begin('delete')} disabled={boards.length < 2}>Delete</button>
     </div>
@@ -73,11 +78,11 @@
     </div>
   {:else}
     <form class="row" onsubmit={submit}>
-      <label class="sr-only" for="board-name">{step === 'new' ? 'New board name' : 'Board name'}</label>
+      <label class="sr-only" for="board-name">{placeholder}</label>
       <input
         id="board-name"
         type="text"
-        placeholder={step === 'new' ? 'New board name' : 'Board name'}
+        {placeholder}
         autocomplete="off"
         enterkeyhint="done"
         bind:value={draft}
@@ -86,7 +91,7 @@
           if (e.key === 'Escape') step = 'idle';
         }}
       />
-      <button type="submit" disabled={!draft.trim()}>{step === 'new' ? 'Create' : 'Save'}</button>
+      <button type="submit" disabled={!draft.trim()}>{naming ? 'Create' : 'Save'}</button>
       <button type="button" onclick={() => (step = 'idle')}>Cancel</button>
     </form>
   {/if}

@@ -5,6 +5,7 @@
   import { labelOf, pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
   import {
+    emptyBoard,
     loadBoard,
     loadCamera,
     loadIndex,
@@ -18,6 +19,7 @@
     validateBoard,
   } from './board/storage';
   import { liveBoards, MAIN_ID, newBoardId, sortIndex, type BoardMeta } from './board/boards';
+  import { addProjectLayout, stateText } from './board/project';
   import { stressBoard } from './board/stress';
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
@@ -174,8 +176,18 @@
     refresh();
   }
 
-  function createBoard(name: string) {
+  function createBoard(name: string, project = false) {
     const id = newBoardId(name, boardIndex);
+    if (project) {
+      // A project board starts with its State pad, stage buckets and flow arrows.
+      const board = emptyBoard();
+      let n = 0;
+      const stamp = Date.now().toString(36);
+      const today = new Date().toISOString().slice(0, 10);
+      const text = stateText({ goal: 'Write the goal here', date: today, leftOff: ['Board created'], next: [], waiting: [] });
+      addProjectLayout(board, () => `p${stamp}${n++}`, text);
+      saveBoard(board, id);
+    }
     setIndex([...boardIndex, { id, name, updated: Date.now() }]);
     switchBoard(id);
   }
