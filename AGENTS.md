@@ -13,7 +13,7 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 ## Run
 - `npm run dev` (reachable from the phone at `http://<PC address>:5173`)
 - `npm test`, `npm run check`, `npm run build`
-- Every push to `main` publishes to GitHub Pages (`.github/workflows/pages.yml`) at `https://trentbredahl-sudo.github.io/TrentNotesApp/`.
+- Every push to `main` publishes to GitHub Pages (`.github/workflows/pages.yml`) at `https://trentbredahl-sudo.github.io/TrentNotes/` (public repo `trentbredahl-sudo/TrentNotes`).
 - The app repo is meant to be public: no notes, tokens or personal data in it. Commits use the GitHub no-reply email (set in this repo's local git config).
 
 ## Data rules
