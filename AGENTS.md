@@ -3,14 +3,18 @@
 Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buckets nest inside buckets. Web app (Vite, TypeScript, Svelte 5), used on a Windows PC and an Android phone. Current plan: `PLAN-5.md` (index) with chunk files `PLAN-5A.md` and `PLAN-5B.md`. One chunk per fresh session. `PLAN.md`, `PLAN-2.md`, `FIX-rendering.md`, `PLAN-3.md` (`3A`, `3B`, `3C`) and `PLAN-4.md` (`4A`, `4B`) are finished and kept for reference.
 
 ## Layout
-- `src/board/` is plain TypeScript and never imports Svelte or TipTap. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, `pmdoc`, `tints`, `select`, and `markdown` are pure (no DOM) and unit tested.
+- `src/board/` is plain TypeScript and never imports Svelte or TipTap. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, `pmdoc`, `tints`, `select`, `sync`, and `markdown` are pure (no DOM) and unit tested.
 - TipTap is used only inside `src/notepad/`.
+- `src/sync/` talks to GitHub (`github.ts`, plain fetch) and runs the sync rules (`controller.ts`, tested with a fake repo in `tests/sync-controller.test.ts`). The token lives only in the browser (`tna.sync.token`). Agents never ask for, read or handle it.
+- `public/sw.js` (offline) and `public/manifest.webmanifest` make the app installable. Icons come from `node scripts/make-icons.mjs`.
 - `src/App.svelte` is only the shell (top bar and tool cluster).
 - All colours are CSS variables at the top of `src/styles.css`.
 
 ## Run
 - `npm run dev` (reachable from the phone at `http://<PC address>:5173`)
 - `npm test`, `npm run check`, `npm run build`
+- Every push to `main` publishes to GitHub Pages (`.github/workflows/pages.yml`) at `https://trentbredahl-sudo.github.io/TrentNotesApp/`.
+- The app repo is meant to be public: no notes, tokens or personal data in it. Commits use the GitHub no-reply email (set in this repo's local git config).
 
 ## Data rules
 - Board data is plain JSON (`Item`, `Block`, `Col`, `Link`, `OptionList`, `Board`, `Camera` in `src/board/types.ts`). No classes, functions or DOM refs. It must survive a JSON round trip.

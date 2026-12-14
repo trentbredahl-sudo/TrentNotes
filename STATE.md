@@ -1,11 +1,27 @@
 # STATE
 
 ## Now
-Plan 5 Chunk A is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 1 for the owner to test multi-select, pad text drag-out and the phone Enter fix on PC and phone.
+Plan 5 is complete (Chunk A tested by the owner, Chunk B built and verified in Chrome). Stopping at Stop 2. The history was rewritten locally to the no-reply email, so the owner must force-push once (the agent's safety policy blocks force-push), then follow the owner steps in `PLAN-5B.md`.
 
 ## Next
-- Owner tests Chunk A on a real Android phone (see "Not verified" below).
-- Before building `PLAN-5B.md` (Drive sync and LLM CLI), review it with the owner. Known gaps: the phone only syncs through the PC server on home Wi-Fi; `/api/sync` has no auth and is open to the LAN; it names `exportMarkdown` but the function is `boardToMarkdown`; where `rev` is stored and what a stale `baseRev` returns (409) are unspecified; loading a remote board must reset undo and must not land mid-drag or mid-edit; the CLI's way to run TypeScript is unsettled.
+- Owner: `git -C C:/GeneralProjects/TrentNotesApp push --force-with-lease origin main`, make the repo public, set Pages to GitHub Actions, create the private data repo and token, connect PC then phone, install on the phone.
+- Owner tests real GitHub sync between PC and phone (see "Not verified" below).
+
+## Plan 5, Chunk B (done, verified in browser on 2026-12-13)
+- B1: Rewrote all 59 commits on `main` so author and committer use `255630351+trentbredahl-sudo@users.noreply.github.com` (no file content changed; the old history is kept locally at `refs/original/refs/heads/main` and on `origin/main` until the force-push). Set it as this repo's local `user.email`. Searched the tree and history for emails and token strings: none.
+- B2: `base: './'` in `vite.config.ts`; `.github/workflows/pages.yml` tests, builds and deploys `dist` to Pages on push to `main`.
+- B3: `public/manifest.webmanifest`, icons drawn by `scripts/make-icons.mjs` (Node built-ins, two bubbles on the dot grid, plus a maskable one), and hand-written `public/sw.js` (page network first, hashed assets cache first, old assets dropped, registered only in production).
+- B4: pure `src/board/sync.ts` (`decide`, `isSeedLike`, `hashText`, `encodeText`, `decodeText`, `parseRepo`) with 13 tests.
+- B5: `src/sync/github.ts` (contents API with `cache: 'no-store'`, blob fallback over 1 MB, errors sorted into auth, missing, conflict, rate, network) and `src/sync/controller.ts` (push 15s after the last change or every 60s while changing and when hidden; pull on start, on return, when back online and every 60s; waits while busy; clears undo on a pulled board; conflict notice with **Use other copy** and **Keep mine**, backing the losing copy up to `conflicts/` first; refuses public repos). 6 two-device tests in `tests/sync-controller.test.ts`. `SyncPanel.svelte` at the top of the sidebar Settings, which is now titled Settings.
+
+### Verified (Plan 5, Chunk B)
+- Automated: `npm test` (101 tests across 19 files), `npm run check` (0 errors, 0 warnings), `npm run build` (JS 563.94 kB, 183.32 kB gzip).
+- Built app on `vite preview`: worker installs and caches the page and both assets; with the server stopped (a cache-bypassing probe fails), a reload still opens the full board. First attempt failed because the preview server sends `Vary: Origin`; fixed with `ignoreVary`.
+- Sync UI in Chrome at 1280x800 and 375x812 against a pretend GitHub inside the page (no real token): empty Connect shows the owner/name hint; Connect reads the repo then writes `board.json` and `state.md`; a remote-only change arrives on Sync now and clears undo; changes on both sides show the conflict notice; Keep mine writes this board and saves the other to `conflicts/`; an unreachable GitHub shows the Offline message; Forget clears the token and returns to Not set up. 0 console errors.
+
+### Not verified (Plan 5, Chunk B)
+- Real GitHub: the token, CORS from the Pages address, and the Pages deploy itself (the owner does these steps).
+- Installing on Android and opening with no signal on the real phone.
 
 ## Plan 5, Chunk A (done, verified in browser on 2026-12-13)
 - Settled choices are recorded at the top of `PLAN-5A.md` ("Choices settled before building").
