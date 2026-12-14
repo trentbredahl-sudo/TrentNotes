@@ -1,11 +1,11 @@
-# Plan 5: multi-select, pad text drag-out, and Google Drive live sync
+# Plan 5: multi-select, pad text drag-out, and hosted sync
 
 This file is the index. The work is in two chunk files. Read this file first, then one chunk file.
 
 | Chunk | File | What it builds | Ends at |
 |---|---|---|---|
 | A | `PLAN-5A.md` | Multi-select (double-tap drag marquee, bulk drag, resize, match-size, bulk format and colour), drag selected text out of a pad to spawn a new pad, hide hold-menu header, and mobile top-bar Enter submit fix. | Stop 1 |
-| B | `PLAN-5B.md` | Google Drive for Desktop live sync server (PC and phone) plus a validated CLI helper so an LLM can safely read and edit the live board. | Stop 2 |
+| B | `PLAN-5B.md` | GitHub Pages hosting, installable offline app, and sync through a private GitHub data repo (rewritten 2026-12-13). | Stop 2 |
 
 ## How to run it
 - One chunk per fresh session, in order A then B. Chunk B assumes chunk A is done and committed.
@@ -20,11 +20,11 @@ This file is the index. The work is in two chunk files. Read this file first, th
 3. **Drag selected text out of a pad:** selecting text inside a pad and dragging it out onto the canvas creates a new pad at the drop point with that text.
 4. **Hold menu:** remove the title and path header from the hold/right-click menu (`Menu.svelte`) so holding down just highlights the item and shows the actions and colours.
 5. **Mobile top-bar Enter:** pressing Enter/Done on an Android keyboard in the top note box must reliably create the portal or pad (matching the last-used kind).
-6. **Google Drive live sync + LLM editing:** write `board.json` and `state.md` directly into a Google Drive for Desktop folder on the Windows PC through a small local sync server so both PC and phone stay in sync on gentle ticks (every 15 to 30 seconds when dirty, plus on blur/pagehide), and provide a small validated CLI tool using `src/board/` modules so an LLM can safely modify the live board.
+6. **Hosted sync (changed 2026-12-13):** the app is published on GitHub Pages from a public app repo, installs on the phone, and syncs `board.json` and `state.md` through a private GitHub data repo with a per-device token. The Google Drive for Desktop server and the LLM CLI are dropped; an AI helper reads `state.md` from the data repo.
 
 ## Rules for every session
 1. Read `C:/Users/Trent/.agent-policy/ui-anti-slop.md` before any interface work and follow it.
-2. No new frontend runtime packages. Chunk B may use Node built-ins (`node:http`, `node:fs`, `node:path`) or Vite dev server middleware for the local sync server and CLI. No icon fonts. Text labels on buttons.
+2. No new frontend runtime packages. Scripts may use Node built-ins only. No icon fonts. Text labels on buttons.
 3. `src/board/` stays plain TypeScript and never imports Svelte or TipTap. New logic goes in small pure modules with unit tests in `tests/`.
 4. Board data stays plain JSON (`version: 3`) and must survive a JSON round trip. No saved data schema changes in Plan 5.
 5. Data holds where an item should be. The view springs toward it. Never animate by editing data a little at a time.
@@ -45,5 +45,5 @@ None. `Board` remains `version: 3` with the exact same JSON shape.
 
 ## Out of scope for all of Plan 5
 - Real-time character-by-character collaborative editing (CRDTs).
-- Google Drive browser OAuth flow (Google Drive for Desktop on the PC handles cloud upload).
-- Installable PWA, notifications, arrows and flows.
+- Google Drive in any form, and an LLM editing CLI.
+- Notifications, arrows and flows.
