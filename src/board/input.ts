@@ -34,7 +34,7 @@ const isUiTarget = (t: EventTarget | null): boolean => {
   if (!el) return false;
   const tag = el.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return true;
-  return Boolean(el.closest?.('.topbar, .sidebar, .menu, .format, .notepad, .link-remove, [role="menu"]'));
+  return Boolean(el.closest?.('.topbar, .sidebar, .menu, .format, .notepad, .tools, .link-remove, [role="menu"]'));
 };
 
 export function attachInput(view: View): () => void {
@@ -42,6 +42,7 @@ export function attachInput(view: View): () => void {
   const pointers = new Map<number, Ptr>();
   let mode: Mode = { kind: 'none' };
   let lastTap = { id: null as Id | null, time: 0 };
+  let lastBlankTap = { x: 0, y: 0, time: 0 };
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let lastPointerType = 'mouse';
 
@@ -283,22 +284,37 @@ export function attachInput(view: View): () => void {
           view.setSelected(null);
           view.setSelectedLink(hitLink);
           lastTap = { id: null, time: 0 };
+          lastBlankTap = { x: 0, y: 0, time: 0 };
         } else {
           view.setSelectedLink(null);
           view.setSelected(id);
           const now = performance.now();
-          const isTarget = Boolean(item && mode.part === 'title');
-          if (isTarget && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
+          const isTitle = Boolean(item && mode.part === 'title');
+          const isBlank = !item || (item.kind === 'bucket' && mode.part !== 'title' && mode.part !== 'handle');
+          if (isTitle && item && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
             lastTap = { id: null, time: 0 };
+            lastBlankTap = { x: 0, y: 0, time: 0 };
             view.startRename(item.id);
+          } else if (
+            isBlank &&
+            !view.drawMode &&
+            now - lastBlankTap.time < DOUBLE_TAP_MS &&
+            Math.hypot(p.x - lastBlankTap.x, p.y - lastBlankTap.y) <= 24
+          ) {
+            lastTap = { id: null, time: 0 };
+            lastBlankTap = { x: 0, y: 0, time: 0 };
+            const wPt = screenToWorld(view.camera, p.x, p.y);
+            view.promptNewNote(wPt.x, wPt.y);
           } else {
             lastTap = { id, time: now };
+            lastBlankTap = isBlank && !view.drawMode ? { x: p.x, y: p.y, time: now } : { x: 0, y: 0, time: 0 };
           }
         }
       } else {
         view.setSelectedLink(null);
         view.setSelected(id);
         const now = performance.now();
+        lastBlankTap = { x: 0, y: 0, time: 0 };
         const isTarget = mode.part !== 'handle' && mode.part !== 'knot';
         if (isTarget && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
           lastTap = { id: null, time: 0 };
@@ -357,16 +373,28 @@ export function attachInput(view: View): () => void {
   function onKey(e: KeyboardEvent): void {
     if (isUiTarget(e.target)) return;
     if (e.key === 'Escape') {
-      if (view.drawMode) view.setDrawMode(false);
+      let cleared = false;
+      if (view.drawMode) {
+        view.setDrawMode(false);
+        cleared = true;
+      }
       if (mode.kind === 'draw') {
         view.showRubber(null);
         mode = { kind: 'none' };
+        cleared = true;
       }
       if (mode.kind === 'string') {
         view.setLiveString(null);
         mode = { kind: 'none' };
+        cleared = true;
       }
-      if (view.getSelectedLink()) view.setSelectedLink(null);
+      if (view.getSelectedLink()) {
+        view.setSelectedLink(null);
+        cleared = true;
+      }
+      if (!cleared && view.getSelected()) {
+        view.setSelected(null);
+      }
       return;
     }
     if (e.key === 'Delete') {

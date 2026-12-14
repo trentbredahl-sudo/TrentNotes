@@ -291,6 +291,7 @@
       view.camera.y = height / 2;
     }
     view.cameraChanged();
+    view.hooks.newNoteKind = () => addKind;
     view.hooks.beforeChange = (tag) => {
       if (!view) return;
       history.push(view.board, tag);

@@ -51,6 +51,7 @@ export interface Hooks {
   menu?: (id: Id, screenX: number, screenY: number) => void;
   linkSelected?: (id: Id | null, screenX: number, screenY: number) => void;
   cameraMove?: () => void;
+  newNoteKind?: () => 'portal' | 'pad';
 }
 
 export interface View {
@@ -67,6 +68,7 @@ export interface View {
   emptyTrash(): void;
   startRename(id: Id): void;
   startEdit(id: Id): void;
+  promptNewNote(worldX: number, worldY: number): void;
   setMode(id: Id, mode: 'portal' | 'pad'): void;
   commit(anchorId?: Id): void;
   itemIdAt(target: EventTarget | null): Id | null;
@@ -747,6 +749,94 @@ export function createView(
     ta.setSelectionRange(ta.value.length, ta.value.length);
   }
 
+  function promptNewNote(worldX: number, worldY: number): void {
+    if (renaming) return;
+    renaming = true;
+    const mode = hooks.newNoteKind?.() ?? 'portal';
+    const isPad = mode === 'pad';
+    const s = worldToScreen(camera, worldX, worldY);
+    const el = document.createElement(isPad ? 'textarea' : 'input');
+    if (isPad) {
+      el.className = 'pad-edit';
+      el.setAttribute('aria-label', 'New pad text');
+      el.setAttribute('placeholder', 'Type pad text, Ctrl+Enter to save');
+    } else {
+      (el as HTMLInputElement).type = 'text';
+      el.className = 'rename';
+      el.setAttribute('aria-label', 'New portal title');
+      el.setAttribute('placeholder', 'Type a note, press Enter');
+    }
+    const w = isPad ? Math.min(Math.max(160, width - 16), 240) : Math.min(Math.max(160, width - 16), 220);
+    const h = isPad ? 110 : 44;
+    const left = Math.max(8, Math.min(Math.round(s.x - w / 2), width - w - 8));
+    const top = Math.max(8, Math.min(Math.round(s.y - h / 2), height - h - 8));
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+
+    let done = false;
+    const finish = (save: boolean): void => {
+      if (done) return;
+      done = true;
+      const raw = el.value;
+      const v = isPad ? raw.trimEnd() : raw.trim();
+      el.remove();
+      renaming = false;
+      if (!save || !v.trim()) return;
+      hooks.beforeChange?.();
+      const nw = isPad ? PAD_W : noteWidth(v);
+      const nh = isPad ? PAD_H : NOTE_H;
+      let nx = Math.round(worldX - nw / 2);
+      let ny = Math.round(worldY - nh / 2);
+      if (view.snap) {
+        const step = snapStep(camera.zoom);
+        nx = snapValue(nx, step);
+        ny = snapValue(ny, step);
+      }
+      const parentBucket = bucketAt(board, { x: worldX, y: worldY });
+      const item: Item = {
+        id: newId('n'),
+        kind: 'note',
+        title: v,
+        parent: parentBucket ? parentBucket.id : null,
+        x: nx,
+        y: ny,
+        w: nw,
+        h: nh,
+        mode,
+        ...(isPad ? { sized: true } : {}),
+      };
+      add(item, true);
+      view.setSelected(item.id);
+    };
+
+    el.addEventListener('keydown', (e) => {
+      const ke = e as KeyboardEvent;
+      ke.stopPropagation();
+      if (isPad) {
+        if ((ke.ctrlKey || ke.metaKey) && ke.key === 'Enter') {
+          ke.preventDefault();
+          finish(true);
+        } else if (ke.key === 'Escape') {
+          ke.preventDefault();
+          finish(false);
+        }
+      } else {
+        if (ke.key === 'Enter') {
+          ke.preventDefault();
+          finish(true);
+        } else if (ke.key === 'Escape') {
+          ke.preventDefault();
+          finish(false);
+        }
+      }
+    });
+    el.addEventListener('blur', () => finish(true));
+    root.appendChild(el);
+    el.focus();
+  }
+
   function newId(prefix: string): Id {
     return `${prefix}${Date.now().toString(36)}${counter++}`;
   }
@@ -867,6 +957,7 @@ export function createView(
     },
     startRename,
     startEdit,
+    promptNewNote,
     setMode(id, mode) {
       const item = board.items[id];
       const d = drawn.get(id);
