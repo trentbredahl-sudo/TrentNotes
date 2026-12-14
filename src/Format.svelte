@@ -4,12 +4,14 @@
   interface Props {
     face: Face;
     sized: boolean;
+    /** How many notes the changes apply to. Above 1 the panel says so and hides Fit to text. */
+    count?: number;
     onChange: (patch: Partial<Face>) => void;
     onFitToText: () => void;
     onClose: () => void;
   }
 
-  let { face, sized, onChange, onFitToText, onClose }: Props = $props();
+  let { face, sized, count = 1, onChange, onFitToText, onClose }: Props = $props();
 
   const shapes: { value: Face['shape']; label: string }[] = [
     { value: 'round', label: 'Round' },
@@ -51,7 +53,10 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
-<div class="format" role="region" aria-label="Format bubble">
+<div class="format" role="region" aria-label={count > 1 ? `Format ${count} notes` : 'Format bubble'}>
+  {#if count > 1}
+    <p class="format-count">Changes apply to {count} selected notes.</p>
+  {/if}
   <div class="format-row">
     <fieldset class="group">
       <legend>Shape</legend>
@@ -147,9 +152,11 @@
       <span>Wrap text</span>
     </label>
 
-    <button type="button" class="action-btn" disabled={!sized} onclick={onFitToText}>
-      Fit to text
-    </button>
+    {#if count <= 1}
+      <button type="button" class="action-btn" disabled={!sized} onclick={onFitToText}>
+        Fit to text
+      </button>
+    {/if}
 
     <button type="button" class="action-btn close-btn" onclick={onClose}>
       Close
@@ -346,6 +353,12 @@
 
   .close-btn {
     margin-left: auto;
+  }
+
+  .format-count {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-dim);
   }
 
   @media (max-width: 700px) {

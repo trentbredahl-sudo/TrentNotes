@@ -16,6 +16,7 @@ import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, typ
 import { fitCamera, screenToWorld, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
+import { deepestFirst, matchSize } from './select';
 import { faceOf, setFace as applyFacePatch } from './face';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
@@ -45,7 +46,7 @@ export interface Insets {
 export interface Hooks {
   change?: () => void;
   beforeChange?: (tag?: string) => void;
-  deleted?: (title: string) => void;
+  deleted?: (title: string, count: number) => void;
   openNote?: (id: Id) => void;
   drawMode?: (on: boolean) => void;
   menu?: (id: Id, screenX: number, screenY: number) => void;
@@ -76,7 +77,18 @@ export interface View {
   partAt(target: EventTarget | null): string | null;
   setHeld(id: Id | null): void;
   setSelected(id: Id | null): void;
+  /** The primary selected item: the one Same size copies and the group snaps by. */
   getSelected(): Id | null;
+  getSelectedIds(): Id[];
+  setSelection(ids: Id[], primary?: Id | null): void;
+  toggleSelected(id: Id): void;
+  showMarquee(r: { x: number; y: number; w: number; h: number } | null): void;
+  removeItems(ids: Id[]): void;
+  matchSelectedSize(): void;
+  setFaceMany(ids: Id[], patch: Partial<Face>, tag?: string): void;
+  setTintMany(ids: Id[], color: Tint | null, clear: boolean, tag?: string): void;
+  /** Ends a pad edit by replacing its text and adding a new pad with the moved text, as one undo step. */
+  splitPad(sourceId: Id, sourceText: string, newText: string, worldX: number, worldY: number): Item | null;
   setDropTarget(id: Id | null): void;
   setDrawMode(on: boolean): void;
   setSnap(on: boolean): void;
@@ -147,11 +159,16 @@ export function createView(
   rubber.className = 'rubber';
   rubber.hidden = true;
   root.appendChild(rubber);
+  const marquee = document.createElement('div');
+  marquee.className = 'marquee';
+  marquee.hidden = true;
+  root.appendChild(marquee);
 
   const drawn = new Map<Id, Drawn>();
   const hooks: Hooks = {};
   let heldId: Id | null = null;
-  let selectedId: Id | null = null;
+  let selectedId: Id | null = null; // the primary
+  const selectedIds = new Set<Id>();
   let dropId: Id | null = null;
   let renaming = false;
   let camDirty = true;
@@ -325,7 +342,7 @@ export function createView(
         d.el.style.setProperty('--depth', String(Math.min(depth, 5)));
         d.el.style.zIndex = String(10 + depth * 10 + (id === heldId ? 5 : 0));
       } else {
-        d.el.style.zIndex = id === heldId ? '1000' : id === selectedId ? '600' : '500';
+        d.el.style.zIndex = id === heldId ? '1000' : selectedIds.has(id) ? '600' : '500';
       }
     }
   }
@@ -624,29 +641,52 @@ export function createView(
     }
   }
 
-  function setSelected(id: Id | null): void {
-    if (id && selectedLinkId) setSelectedLink(null);
-    const prev = selectedId;
-    if (prev && prev !== id) {
-      const pd = drawn.get(prev);
-      if (pd) {
-        pd.el.classList.remove('selected');
-        if (board.items[prev]?.kind === 'note') {
-          pd.el.style.zIndex = prev === heldId ? '1000' : '500';
-        }
-      }
+  function markSelected(id: Id, on: boolean): void {
+    const d = drawn.get(id);
+    if (!d) return;
+    d.el.classList.toggle('selected', on);
+    if (!on) d.el.classList.remove('primary');
+    if (board.items[id]?.kind === 'note') {
+      d.el.style.zIndex = id === heldId ? '1000' : on ? '600' : '500';
     }
-    selectedId = id;
-    if (id) {
-      const nd = drawn.get(id);
-      if (nd) {
-        nd.el.classList.add('selected');
-        if (board.items[id]?.kind === 'note') {
-          nd.el.style.zIndex = id === heldId ? '1000' : '600';
-        }
-      }
-    }
+  }
+
+  function setSelection(ids: Id[], primary?: Id | null): void {
+    const next = new Set(ids.filter((id) => board.items[id]));
+    if (next.size && selectedLinkId) setSelectedLink(null);
+    for (const id of selectedIds) if (!next.has(id)) markSelected(id, false);
+    for (const id of next) if (!selectedIds.has(id)) markSelected(id, true);
+    selectedIds.clear();
+    for (const id of next) selectedIds.add(id);
+    const p = primary && next.has(primary) ? primary : next.size ? [...next][0] : null;
+    if (selectedId && selectedId !== p) drawn.get(selectedId)?.el.classList.remove('primary');
+    selectedId = p;
+    if (p) drawn.get(p)?.el.classList.add('primary');
+    root.classList.toggle('multi', selectedIds.size > 1);
     emit();
+  }
+
+  function setSelected(id: Id | null): void {
+    setSelection(id ? [id] : [], id);
+  }
+
+  /** Trashes items deepest first, as one undo step. */
+  function removeMany(ids: Id[]): void {
+    const live = deepestFirst(board, ids.filter((id) => board.items[id]));
+    if (!live.length) return;
+    hooks.beforeChange?.();
+    let lastTitle = '';
+    for (const id of live) {
+      const removed = trashItem(board, id);
+      const d = drawn.get(id);
+      d?.el.remove();
+      drawn.delete(id);
+      if (removed) lastTitle = labelOf(removed);
+    }
+    setSelection([...selectedIds].filter((id) => board.items[id]), selectedId);
+    syncStrings();
+    commit();
+    hooks.deleted?.(lastTitle, live.length);
   }
 
   function commit(anchorId?: Id): void {
@@ -786,28 +826,7 @@ export function createView(
       renaming = false;
       if (!save || !v.trim()) return;
       hooks.beforeChange?.();
-      const nw = isPad ? PAD_W : noteWidth(v);
-      const nh = isPad ? PAD_H : NOTE_H;
-      let nx = Math.round(worldX - nw / 2);
-      let ny = Math.round(worldY - nh / 2);
-      if (view.snap) {
-        const step = snapStep(camera.zoom);
-        nx = snapValue(nx, step);
-        ny = snapValue(ny, step);
-      }
-      const parentBucket = bucketAt(board, { x: worldX, y: worldY });
-      const item: Item = {
-        id: newId('n'),
-        kind: 'note',
-        title: v,
-        parent: parentBucket ? parentBucket.id : null,
-        x: nx,
-        y: ny,
-        w: nw,
-        h: nh,
-        mode,
-        ...(isPad ? { sized: true } : {}),
-      };
+      const item = noteAt(v, mode, worldX, worldY);
       add(item, true);
       view.setSelected(item.id);
     };
@@ -836,6 +855,52 @@ export function createView(
     el.addEventListener('blur', () => finish(true));
     root.appendChild(el);
     el.focus();
+  }
+
+  /** A note centred on a world point, snapped when Snap is on, inside the deepest bucket there. */
+  function noteAt(title: string, mode: 'portal' | 'pad', worldX: number, worldY: number): Item {
+    const isPad = mode === 'pad';
+    const nw = isPad ? PAD_W : noteWidth(title);
+    const nh = isPad ? PAD_H : NOTE_H;
+    let nx = Math.round(worldX - nw / 2);
+    let ny = Math.round(worldY - nh / 2);
+    if (view.snap) {
+      const step = snapStep(camera.zoom);
+      nx = snapValue(nx, step);
+      ny = snapValue(ny, step);
+    }
+    const parentBucket = bucketAt(board, { x: worldX, y: worldY });
+    return {
+      id: newId('n'),
+      kind: 'note',
+      title,
+      parent: parentBucket ? parentBucket.id : null,
+      x: nx,
+      y: ny,
+      w: nw,
+      h: nh,
+      mode,
+      ...(isPad ? { sized: true } : {}),
+    };
+  }
+
+  function splitPad(sourceId: Id, sourceText: string, newText: string, worldX: number, worldY: number): Item | null {
+    const text = newText.trim();
+    if (!text) return null;
+    hooks.beforeChange?.();
+    const src = board.items[sourceId];
+    const d = drawn.get(sourceId);
+    const rest = sourceText.trimEnd();
+    if (src && d && rest.trim() && rest !== src.title) {
+      src.title = rest;
+      d.label.textContent = rest;
+    }
+    const item = noteAt(text, 'pad', worldX, worldY);
+    board.items[item.id] = item;
+    drawn.set(item.id, makeEl(item));
+    commit(item.id);
+    setSelected(item.id);
+    return item;
   }
 
   function newId(prefix: string): Id {
@@ -929,16 +994,10 @@ export function createView(
       return item;
     },
     removeItem(id) {
-      const d = drawn.get(id);
-      if (!d) return;
-      hooks.beforeChange?.();
-      const removed = trashItem(board, id);
-      d.el.remove();
-      drawn.delete(id);
-      if (selectedId === id) setSelected(null);
-      syncStrings();
-      commit();
-      if (removed) hooks.deleted?.(labelOf(removed));
+      removeMany([id]);
+    },
+    removeItems(ids) {
+      removeMany(ids);
     },
     duplicateItem(id) {
       if (!board.items[id]) return null;
@@ -972,6 +1031,7 @@ export function createView(
     startRename,
     startEdit,
     promptNewNote,
+    splitPad,
     setMode(id, mode) {
       const item = board.items[id];
       const d = drawn.get(id);
@@ -1006,6 +1066,67 @@ export function createView(
     },
     setSelected,
     getSelected: () => selectedId,
+    getSelectedIds: () => [...selectedIds],
+    setSelection,
+    toggleSelected(id) {
+      if (!board.items[id]) return;
+      const ids = [...selectedIds];
+      if (selectedIds.has(id)) {
+        const rest = ids.filter((x) => x !== id);
+        setSelection(rest, selectedId === id ? rest[rest.length - 1] ?? null : selectedId);
+      } else {
+        setSelection([...ids, id], id);
+      }
+    },
+    showMarquee(r) {
+      if (!r) {
+        marquee.hidden = true;
+        return;
+      }
+      marquee.hidden = false;
+      marquee.style.left = r.x + 'px';
+      marquee.style.top = r.y + 'px';
+      marquee.style.width = r.w + 'px';
+      marquee.style.height = r.h + 'px';
+    },
+    matchSelectedSize() {
+      if (!selectedId) return;
+      const ids = [...selectedIds];
+      const probe: Board = JSON.parse(JSON.stringify(board));
+      if (!matchSize(probe, ids, selectedId).length) return;
+      hooks.beforeChange?.();
+      matchSize(board, ids, selectedId);
+      commit(selectedId);
+    },
+    setFaceMany(ids, patch, tag) {
+      const notes = ids.filter((id) => board.items[id]?.kind === 'note' && drawn.has(id));
+      if (!notes.length) return;
+      hooks.beforeChange?.(tag);
+      for (const id of notes) {
+        const item = board.items[id];
+        const d = drawn.get(id)!;
+        const prevSize = faceOf(item).size;
+        applyFacePatch(item, patch);
+        applyFace(item, d);
+        const nextSize = faceOf(item).size;
+        if (!item.sized && nextSize !== prevSize) item.w = noteWidth(item.title, nextSize);
+      }
+      commit(selectedId ?? notes[0]);
+    },
+    setTintMany(ids, color, clear, tag) {
+      const live = ids.filter((id) => board.items[id] && drawn.has(id));
+      if (!live.length) return;
+      hooks.beforeChange?.(tag);
+      for (const id of live) {
+        const item = board.items[id];
+        if (color) item.color = color;
+        else delete item.color;
+        if (clear) item.clear = true;
+        else delete item.clear;
+        applyTint(item, drawn.get(id)!);
+      }
+      emit();
+    },
     setDropTarget(id) {
       if (id === dropId) return;
       if (dropId) drawn.get(dropId)?.el.classList.remove('drop-target');
@@ -1288,10 +1409,10 @@ export function createView(
           applyTint(item, existing);
         }
       }
-      if (selectedId && !board.items[selectedId]) {
-        selectedId = null;
-      } else if (selectedId) {
-        drawn.get(selectedId)?.el.classList.add('selected');
+      {
+        // Items that vanished lost their elements above; drop them from the selection.
+        for (const id of [...selectedIds]) if (!board.items[id]) selectedIds.delete(id);
+        setSelection([...selectedIds], selectedId);
       }
       if (heldId && !board.items[heldId]) heldId = null;
       if (dropId && !board.items[dropId]) dropId = null;
@@ -1323,6 +1444,7 @@ export function createView(
       world.remove();
       overlay.remove();
       rubber.remove();
+      marquee.remove();
     },
   };
   return view;

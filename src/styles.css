@@ -207,6 +207,12 @@ body {
   display: flex;
 }
 
+/* With several items selected, only the primary keeps its resize handle, and no knots show. */
+.board.multi .note.selected .knot,
+.board.multi .note.selected:not(.primary) .handle {
+  display: none;
+}
+
 .board .note .knot::after {
   content: '';
   width: calc(var(--hair) * 12);
@@ -344,6 +350,15 @@ body {
   border-radius: 12px;
   pointer-events: none;
   z-index: 5;
+}
+
+.board .marquee {
+  position: absolute;
+  border: 1px dashed var(--accent);
+  background: rgba(124, 196, 255, 0.08);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 1500;
 }
 
 .board .rename {

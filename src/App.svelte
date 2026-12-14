@@ -46,6 +46,7 @@
   let view: View | undefined;
   let draft = $state('');
   let noteInput = $state<HTMLInputElement | undefined>();
+  let selIds = $state<string[]>([]);
   let target = $state('');
   let drawing = $state(false);
   let snapOn = $state(initialUi.snap);
@@ -168,17 +169,33 @@
     }
   });
 
+  /** Every selected note, primary first. */
+  const selectedNoteIds = $derived.by(() => {
+    version;
+    if (!view) return [] as string[];
+    const b = view.board;
+    const notes = selIds.filter((id) => b.items[id]?.kind === 'note');
+    const p = sel?.id;
+    return p && notes.includes(p) ? [p, ...notes.filter((id) => id !== p)] : notes;
+  });
+
+  /** The note the Format panel shows: the primary if it is a note, else the first selected note. */
   const selectedNote = $derived.by(() => {
     version;
-    if (!view || !sel) return null;
-    const item = view.board.items[sel.id];
-    if (!item || item.kind !== 'note') return null;
+    if (!view || !selectedNoteIds.length) return null;
+    const item = view.board.items[selectedNoteIds[0]];
+    if (!item) return null;
     return {
       id: item.id,
       face: faceOf(item),
       sized: Boolean(item.sized),
     };
   });
+
+  /** The ids a menu action covers: the whole selection when the held item is part of it. */
+  function menuGroup(id: string): string[] {
+    return selIds.length > 1 && selIds.includes(id) ? [...selIds] : [id];
+  }
 
   $effect(() => {
     if (formatOpen && !selectedNote) {
@@ -218,6 +235,7 @@
 
   function refresh() {
     version++;
+    selIds = view ? view.getSelectedIds() : [];
     const id = view?.getSelected();
     const item = id && view ? view.board.items[id] : null;
     if (!view || !item) {
@@ -226,7 +244,7 @@
       menu = null;
       return;
     }
-    if (menu && menu.id !== item.id) menu = null;
+    if (menu && !selIds.includes(menu.id)) menu = null;
     const path = pathOf(view.board, item.id);
     sel = { id: item.id, title: labelOf(item), path: path.length ? path.join(' > ') : 'Top level' };
     if (item.id !== lastSelId) {
@@ -298,8 +316,8 @@
       history.push(view.board, tag);
       syncHistory();
     };
-    view.hooks.deleted = (title) => {
-      deleteToast = `Deleted "${title}".`;
+    view.hooks.deleted = (title, count) => {
+      deleteToast = count > 1 ? `Deleted ${count} items.` : `Deleted "${title}".`;
       clearTimeout(deleteTimer);
       deleteTimer = setTimeout(() => {
         deleteToast = null;
@@ -603,6 +621,9 @@
         </div>
       {/if}
       <div class="tools-row">
+        {#if selectedNoteIds.length > 1}
+          <button type="button" onclick={() => view?.matchSelectedSize()}>Same size</button>
+        {/if}
         <button type="button" disabled={!canUndo} onclick={doUndo}>Undo</button>
         <button
           type="button"
@@ -621,6 +642,9 @@
         disabled={!selectedNote}
         onclick={() => (formatOpen = !formatOpen)}
       >Format</button>
+      {#if selectedNoteIds.length > 1}
+        <button type="button" onclick={() => view?.matchSelectedSize()}>Same size</button>
+      {/if}
       <button
         type="button"
         class="toggle"
@@ -694,7 +718,7 @@
       clear={menuTint.clear}
       x={m.x}
       y={m.y}
-      onSetTint={(color, clear) => view?.setTint(m.id, color, clear, `tint-${m.id}`)}
+      onSetTint={(color, clear) => view?.setTintMany(menuGroup(m.id), color, clear, `tint-${m.id}`)}
       onClose={() => closeMenu(true)}
       onOpen={m.kind === 'note' && m.mode === 'portal'
         ? () => {
@@ -714,7 +738,7 @@
         ? () => {
             const id = m.id;
             closeMenu(false);
-            view?.setSelected(id);
+            if (menuGroup(id).length < 2) view?.setSelected(id);
             formatOpen = true;
           }
         : undefined}
@@ -756,9 +780,9 @@
         view?.zoomTo(id, insets());
       }}
       onDelete={() => {
-        const id = m.id;
+        const ids = menuGroup(m.id);
         closeMenu(false);
-        view?.removeItem(id);
+        view?.removeItems(ids);
       }}
     />
   {/if}
@@ -781,7 +805,11 @@
     <Format
       face={fn.face}
       sized={fn.sized}
-      onChange={(patch) => view?.setFace(fn.id, patch, `face-${fn.id}`)}
+      count={selectedNoteIds.length}
+      onChange={(patch) =>
+        selectedNoteIds.length > 1
+          ? view?.setFaceMany(selectedNoteIds, patch, `face-many-${fn.id}`)
+          : view?.setFace(fn.id, patch, `face-${fn.id}`)}
       onFitToText={() => view?.fitToText(fn.id)}
       onClose={() => {
         formatOpen = false;
@@ -1055,7 +1083,8 @@
     }
 
     .topbar input {
-      min-width: 130px;
+      /* 130px pushed Pad under the Add to picker on a 375px phone. */
+      min-width: 72px;
       padding: 0 8px;
     }
 

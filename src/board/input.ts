@@ -2,6 +2,7 @@ import type { Camera, Id } from './types';
 import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from './camera';
 import { descendantsOf, moveItem, reparent } from './model';
 import { MIN_BUCKET_H, MIN_BUCKET_W, MIN_NOTE_H, MIN_NOTE_W } from './settle';
+import { applyBulkMove, applyBulkResize, itemsInBox, primaryOf, topLevelOf } from './select';
 import { snapMove, snapResize, snapStep, snapValue, type Box } from './snap';
 import { nearestNote } from './strings';
 import { dropTargetFor, type View } from './view';
@@ -21,10 +22,19 @@ type Part = 'title' | 'handle' | 'knot' | null;
 
 type Mode =
   | { kind: 'none' }
-  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number }
+  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number; second: boolean }
   | { kind: 'pan'; lastX: number; lastY: number }
-  | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number }
-  | { kind: 'resize'; id: Id; startX: number; startY: number; w: number; h: number }
+  | { kind: 'marquee'; startX: number; startY: number }
+  | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number; group: Id[] }
+  | {
+      kind: 'resize';
+      id: Id;
+      startX: number;
+      startY: number;
+      w: number;
+      h: number;
+      starts: Record<Id, { w: number; h: number }> | null;
+    }
   | { kind: 'string'; from: Id; target: Id | null }
   | { kind: 'draw'; startX: number; startY: number; curX: number; curY: number }
   | { kind: 'pinch'; startCam: Camera; midX: number; midY: number; dist: number };
@@ -74,14 +84,25 @@ export function attachInput(view: View): () => void {
     };
   }
 
-  function visibleOthers(excludeId: Id): Box[] {
+  /** The selected items a group gesture acts on, or null when one item or none is selected. */
+  function groupFor(id: Id): Id[] | null {
+    const ids = view.getSelectedIds();
+    if (ids.length < 2 || !ids.includes(id)) return null;
+    return topLevelOf(view.board, ids);
+  }
+
+  function visibleOthers(exclude: Id | Id[]): Box[] {
     const { width, height } = view.size();
     const { x: cx, y: cy, zoom } = view.camera;
     const vLeft = -cx / zoom;
     const vTop = -cy / zoom;
     const vRight = (width - cx) / zoom;
     const vBottom = (height - cy) / zoom;
-    const skip = new Set<Id>([excludeId, ...descendantsOf(view.board, excludeId).map((d) => d.id)]);
+    const skip = new Set<Id>();
+    for (const ex of Array.isArray(exclude) ? exclude : [exclude]) {
+      skip.add(ex);
+      for (const d of descendantsOf(view.board, ex)) skip.add(d.id);
+    }
     const out: Box[] = [];
     for (const it of Object.values(view.board.items)) {
       if (skip.has(it.id)) continue;
@@ -119,6 +140,13 @@ export function attachInput(view: View): () => void {
     }
     if (mode.kind === 'string') view.setLiveString(null);
     if (mode.kind === 'draw') view.showRubber(null);
+    if (mode.kind === 'marquee') view.showMarquee(null);
+  }
+
+  function marqueeWorld(startX: number, startY: number, curX: number, curY: number) {
+    const a = screenToWorld(view.camera, Math.min(startX, curX), Math.min(startY, curY));
+    const b = screenToWorld(view.camera, Math.max(startX, curX), Math.max(startY, curY));
+    return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
   }
 
   function onDown(e: PointerEvent): void {
@@ -141,7 +169,14 @@ export function attachInput(view: View): () => void {
     const id = view.itemIdAt(e.target);
     const raw = view.partAt(e.target);
     const part: Part = raw === 'title' || raw === 'handle' || raw === 'knot' ? raw : null;
-    mode = { kind: 'press', id, part, startX: p.x, startY: p.y };
+    const pressed = id ? view.board.items[id] : null;
+    const blank = !pressed || (pressed.kind === 'bucket' && part === null);
+    // The second press of a double tap on empty canvas: dragging it draws a selection box.
+    const second =
+      blank &&
+      performance.now() - lastBlankTap.time < DOUBLE_TAP_MS &&
+      Math.hypot(p.x - lastBlankTap.x, p.y - lastBlankTap.y) <= 24;
+    mode = { kind: 'press', id, part, startX: p.x, startY: p.y, second };
     if (id && part !== 'knot' && part !== 'handle' && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
       cancelHold();
       const cx = e.clientX;
@@ -149,7 +184,7 @@ export function attachInput(view: View): () => void {
       holdTimer = setTimeout(() => {
         holdTimer = undefined;
         mode = { kind: 'none' };
-        view.setSelected(id);
+        if (!view.getSelectedIds().includes(id)) view.setSelected(id);
         view.hooks.menu?.(id, cx, cy);
       }, HOLD_MS);
     }
@@ -187,18 +222,41 @@ export function attachInput(view: View): () => void {
       if (dist < TAP_SLOP) return;
       cancelHold();
       const item = mode.id ? view.board.items[mode.id] : null;
-      if (item && mode.part === 'knot' && item.kind === 'note') {
+      if (mode.second) {
+        lastBlankTap = { x: 0, y: 0, time: 0 };
+        mode = { kind: 'marquee', startX: mode.startX, startY: mode.startY };
+      } else if (item && mode.part === 'knot' && item.kind === 'note') {
         mode = { kind: 'string', from: item.id, target: null };
         view.setSelected(item.id);
       } else if (item && mode.part === 'handle') {
         view.hooks.beforeChange?.();
-        mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h };
-        view.setSelected(item.id);
+        const group = groupFor(item.id);
+        let starts: Record<Id, { w: number; h: number }> | null = null;
+        if (group) {
+          starts = {};
+          for (const gid of group) {
+            const g = view.board.items[gid];
+            if (g) starts[gid] = { w: g.w, h: g.h };
+          }
+          if (!starts[item.id]) starts[item.id] = { w: item.w, h: item.h };
+        } else {
+          view.setSelected(item.id);
+        }
+        mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h, starts };
         view.setHeld(item.id);
       } else if (item && (item.kind === 'note' || mode.part === 'title')) {
         view.hooks.beforeChange?.();
-        mode = { kind: 'drag', id: item.id, startX: mode.startX, startY: mode.startY, itemX: item.x, itemY: item.y };
-        view.setSelected(item.id);
+        const group = groupFor(item.id);
+        if (!group) view.setSelected(item.id);
+        mode = {
+          kind: 'drag',
+          id: item.id,
+          startX: mode.startX,
+          startY: mode.startY,
+          itemX: item.x,
+          itemY: item.y,
+          group: group ?? [item.id],
+        };
         view.setHeld(item.id);
       } else {
         mode = { kind: 'pan', lastX: mode.startX, lastY: mode.startY };
@@ -211,6 +269,15 @@ export function attachInput(view: View): () => void {
       mode.lastX = p.x;
       mode.lastY = p.y;
       view.cameraChanged();
+    } else if (mode.kind === 'marquee') {
+      view.showMarquee({
+        x: Math.min(mode.startX, p.x),
+        y: Math.min(mode.startY, p.y),
+        w: Math.abs(p.x - mode.startX),
+        h: Math.abs(p.y - mode.startY),
+      });
+      const ids = itemsInBox(view.board, marqueeWorld(mode.startX, mode.startY, p.x, p.y));
+      view.setSelection(ids, primaryOf(view.board, ids));
     } else if (mode.kind === 'drag') {
       const item = view.board.items[mode.id];
       if (!item) return;
@@ -221,18 +288,37 @@ export function attachInput(view: View): () => void {
       if (view.snap && !e.altKey) {
         const step = snapStep(view.camera.zoom);
         const tol = 6 / view.camera.zoom;
-        const res = snapMove({ x: rawX, y: rawY, w: item.w, h: item.h }, visibleOthers(item.id), step, tol);
+        const res = snapMove({ x: rawX, y: rawY, w: item.w, h: item.h }, visibleOthers([item.id, ...mode.group]), step, tol);
         targetX = res.x;
         targetY = res.y;
         view.setSnapAid({ id: item.id, lines: res.lines });
       } else {
         view.setSnapAid(null);
       }
-      moveItem(view.board, item.id, targetX - item.x, targetY - item.y);
-      // The item and everything inside it spring toward their new data positions.
-      view.wake(item.id);
-      for (const d of descendantsOf(view.board, item.id)) view.wake(d.id);
-      view.setDropTarget(dropTargetFor(view.board, item.id));
+      const dx = targetX - item.x;
+      const dy = targetY - item.y;
+      if (mode.group.length > 1) applyBulkMove(view.board, mode.group, dx, dy);
+      else moveItem(view.board, item.id, dx, dy);
+      // The items and everything inside them spring toward their new data positions.
+      for (const gid of mode.group) {
+        view.wake(gid);
+        for (const d of descendantsOf(view.board, gid)) view.wake(d.id);
+      }
+      view.setDropTarget(mode.group.length > 1 ? null : dropTargetFor(view.board, item.id));
+    } else if (mode.kind === 'resize' && mode.starts) {
+      const dw = (p.x - mode.startX) / view.camera.zoom;
+      const dh = (p.y - mode.startY) / view.camera.zoom;
+      let sdw = dw;
+      let sdh = dh;
+      const item = view.board.items[mode.id];
+      if (item && view.snap && !e.altKey) {
+        // Snap the held item's edges, then give every item the same change.
+        const step = snapStep(view.camera.zoom);
+        sdw = snapValue(item.x + mode.w + dw, step) - item.x - mode.w;
+        sdh = snapValue(item.y + mode.h + dh, step) - item.y - mode.h;
+      }
+      applyBulkResize(view.board, mode.starts, sdw, sdh);
+      for (const gid of Object.keys(mode.starts)) view.wake(gid);
     } else if (mode.kind === 'resize') {
       const item = view.board.items[mode.id];
       if (!item) return;
@@ -274,7 +360,24 @@ export function attachInput(view: View): () => void {
     if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
     const finished = e.type === 'pointerup';
 
-    if (mode.kind === 'press' && finished) {
+    const shiftTarget =
+      mode.kind === 'press' && finished && e.shiftKey && mode.id
+        ? view.board.items[mode.id]
+        : null;
+    if (
+      mode.kind === 'press' &&
+      shiftTarget &&
+      (shiftTarget.kind === 'note' || mode.part === 'title')
+    ) {
+      // Shift+click adds or removes one item from the selection.
+      view.setSelectedLink(null);
+      view.toggleSelected(shiftTarget.id);
+      lastTap = { id: null, time: 0 };
+      lastBlankTap = { x: 0, y: 0, time: 0 };
+    } else if (mode.kind === 'marquee') {
+      view.showMarquee(null);
+      lastTap = { id: null, time: 0 };
+    } else if (mode.kind === 'press' && finished) {
       const id = mode.id;
       const p = local(e);
       const item = id ? view.board.items[id] : null;
@@ -332,11 +435,12 @@ export function attachInput(view: View): () => void {
       }
     } else if (mode.kind === 'drag') {
       const id = mode.id;
+      const group = mode.group;
       view.setHeld(null);
       view.setDropTarget(null);
       view.setSnapAid(null);
       if (finished) {
-        reparent(view.board, id);
+        for (const gid of group) reparent(view.board, gid);
         view.commit(id);
       }
     } else if (mode.kind === 'resize') {
@@ -408,6 +512,7 @@ export function attachInput(view: View): () => void {
     const id = view.getSelected();
     const item = id ? view.board.items[id] : null;
     if (!id || !item) return;
+    const group = groupFor(id);
     const arrows: Record<string, [number, number]> = {
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],
@@ -428,8 +533,13 @@ export function attachInput(view: View): () => void {
         dx = dirX * KEY_STEP;
         dy = dirY * KEY_STEP;
       }
-      moveItem(view.board, id, dx, dy);
-      reparent(view.board, id);
+      if (group) {
+        applyBulkMove(view.board, group, dx, dy);
+        for (const gid of group) reparent(view.board, gid);
+      } else {
+        moveItem(view.board, id, dx, dy);
+        reparent(view.board, id);
+      }
       view.commit(id);
     } else if (e.key === 'Enter' || e.key === 'F2') {
       e.preventDefault();
@@ -437,7 +547,7 @@ export function attachInput(view: View): () => void {
       else view.startRename(id);
     } else if (e.key === 'Delete') {
       e.preventDefault();
-      view.removeItem(id);
+      view.removeItems(view.getSelectedIds());
     } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
       e.preventDefault();
       const s = worldToScreen(view.camera, item.x + item.w / 2, item.y + item.h / 2);
@@ -452,13 +562,15 @@ export function attachInput(view: View): () => void {
     if (pt ? pt !== 'mouse' : lastPointerType !== 'mouse') return;
     const id = view.itemIdAt(e.target);
     if (!id) return;
-    view.setSelected(id);
+    if (!view.getSelectedIds().includes(id)) view.setSelected(id);
     view.hooks.menu?.(id, e.clientX, e.clientY);
   }
 
   function onFocusIn(e: FocusEvent): void {
+    // A press handles selection itself on release (Shift+click, group drag), so only keyboard focus selects here.
+    if (pointers.size > 0) return;
     const id = view.itemIdAt(e.target);
-    if (id && id !== view.getSelected() && !isUiTarget(e.target)) view.setSelected(id);
+    if (id && !view.getSelectedIds().includes(id) && !isUiTarget(e.target)) view.setSelected(id);
   }
 
   root.addEventListener('pointerdown', onDown);
