@@ -68,11 +68,11 @@ describe('group helpers', () => {
 describe('applyBulkResize', () => {
   it('applies the same change from each start size and clamps at the minimum', () => {
     const b = board(mk('a', 'note', null, 0, 0, 100, 50), mk('k', 'bucket', null, 200, 0, 200, 100));
-    applyBulkResize(b, { a: { w: 100, h: 50 }, k: { w: 200, h: 100 } }, -60, 10);
-    expect(b.items.a.w).toBe(56);
+    applyBulkResize(b, { a: { w: 100, h: 50 }, k: { w: 200, h: 100 } }, -95, 10);
+    expect(b.items.a.w).toBe(14);
     expect(b.items.a.h).toBe(60);
     expect(b.items.a.sized).toBe(true);
-    expect(b.items.k.w).toBe(140);
+    expect(b.items.k.w).toBe(105);
     expect(b.items.k.sized).toBeUndefined();
   });
 });

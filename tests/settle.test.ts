@@ -62,7 +62,7 @@ describe('settle', () => {
   it('a pushed note lands on whole grid squares', () => {
     const b = board(mk('a', 'note', null, 0, 0, 112, 42), mk('b', 'note', null, 98, 0, 112, 42));
     settle(b, 'a');
-    expect(b.items.b.x % 14).toBe(0);
+    expect(b.items.b.x % 7).toBe(0);
     expect(b.items.b.x).toBeGreaterThanOrEqual(112 + GAP);
     expect(b.items.b.y).toBe(0);
   });

@@ -45,8 +45,8 @@ describe('camera', () => {
     expect(far).toEqual({ dx: 0, dy: 0 });
   });
 
-  it('clamps zoom to 0.1..4', () => {
-    expect(clampZoom(50)).toBe(4);
-    expect(clampZoom(0.001)).toBe(0.1);
+  it('clamps zoom to 0.05..8', () => {
+    expect(clampZoom(50)).toBe(8);
+    expect(clampZoom(0.001)).toBe(0.05);
   });
 });

@@ -128,7 +128,7 @@ export function removeItem(board: Board, id: Id): void {
  * right and down. Keeps the top copy's parent, rewires internal parents to the new
  * buckets, and leaves the original items and links untouched. Returns the top copy.
  */
-export function duplicateTree(board: Board, id: Id, makeId: () => Id, offset = 28): Item | null {
+export function duplicateTree(board: Board, id: Id, makeId: () => Id, offset = 14): Item | null {
   const root = board.items[id];
   if (!root) return null;
   const originals = [root, ...descendantsOf(board, id)];

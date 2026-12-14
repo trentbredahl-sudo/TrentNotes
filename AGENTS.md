@@ -10,9 +10,10 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 - Dark neutral palette, all in CSS variables (a draft; the owner has not picked colours). One light-blue accent, only for selection, drop target, draw mode and focus.
 - Dot grid and spring motion are the identity. Only the dragged item has a shadow. Deeper buckets are slightly lighter.
 - Buttons are real elements, 44px tall, with visible focus rings.
+- Compact board scale: note text defaults to 8, gaps and bucket padding are 7, the bucket header is 14, the default grid is 7. Note padding is in em, so tiny text gets tiny margins. Boards made at the old scale are halved with Tools, Shrink board (`compact.ts`).
 
 ## Layout
-- `src/board/` is plain TypeScript and never imports Svelte or TipTap. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, `pmdoc`, `tints`, `select`, `sync`, `boards`, `checks`, and `markdown` are pure (no DOM) and unit tested.
+- `src/board/` is plain TypeScript and never imports Svelte or TipTap. `model`, `settle`, `spring`, `camera`, `face`, `snap`, `links`, `strings`, `doc`, `lists`, `pmdoc`, `tints`, `select`, `sync`, `boards`, `checks`, `markdown`, `arrange` and `compact` are pure (no DOM) and unit tested.
 - TipTap is used only inside `src/notepad/`.
 - `src/sync/` talks to GitHub (`github.ts`, plain fetch) and runs the sync rules (`controller.ts`, tested with a fake repo in `tests/sync-controller.test.ts`). The token lives only in the browser (`tna.sync.token`). Agents never ask for, read or handle it.
 - `public/sw.js` (offline) and `public/manifest.webmanifest` make the app installable. Icons come from `node scripts/make-icons.mjs`.

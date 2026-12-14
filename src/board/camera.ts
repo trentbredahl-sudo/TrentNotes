@@ -1,7 +1,10 @@
 import type { Camera } from './types';
 
-export const MIN_ZOOM = 0.1;
-export const MAX_ZOOM = 4;
+// The board is drawn at a compact scale (small text), so zoom reaches further in and out.
+export const MIN_ZOOM = 0.05;
+export const MAX_ZOOM = 8;
+/** Fit never zooms in past this, so one small note does not fill the screen. */
+export const FIT_MAX_ZOOM = 3;
 
 export interface Point {
   x: number;
@@ -43,7 +46,7 @@ export function fitCamera(
 ): Camera {
   const availW = Math.max(1, width - margin.left - margin.right);
   const availH = Math.max(1, height - margin.top - margin.bottom);
-  const zoom = clampZoom(Math.min(availW / Math.max(1, box.w), availH / Math.max(1, box.h), 1.5));
+  const zoom = clampZoom(Math.min(availW / Math.max(1, box.w), availH / Math.max(1, box.h), FIT_MAX_ZOOM));
   return {
     zoom,
     x: margin.left + (availW - box.w * zoom) / 2 - box.x * zoom,

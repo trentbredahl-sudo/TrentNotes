@@ -17,20 +17,26 @@ describe('face', () => {
   it('fits notes to their text, font size and line count', () => {
     const measure = (s: string) => s.length * 8; // 8px per character
     const one = fitSize([{ text: 'abcdefghij', check: false }], PORTAL_FACE, measure);
-    expect(one).toEqual({ w: 112, h: 42 }); // 80 + 28 padding + 2, up to 14s
+    // Default text 8: padding is 0.9em a side (7.2) and 0.25em top and bottom (2).
+    expect(one).toEqual({ w: 98, h: 21 }); // 80 + 14.4 + 2 = 96.4 and 10.4 + 4 + 4 = 18.4, up to 7s
     const three = fitSize(
       [{ text: 'a', check: false }, { text: 'b', check: true }, { text: 'c', check: false }],
       PAD_FACE,
       measure,
     );
-    expect(three.h).toBe(84); // 3 lines x 19.5 + 12 = 70.5, up to 84
-    const big = fitSize([{ text: 'abcdefghij', check: false }], { ...PORTAL_FACE, size: 30 }, (s) => s.length * 16);
-    expect(big.w).toBe(196);
-    expect(big.h).toBe(56);
+    expect(three.h).toBe(42); // 3 lines x 10.4 + 8 = 39.2, up to 42
+    const big = fitSize([{ text: 'abcdefghij', check: false }], { ...PORTAL_FACE, size: 20 }, (s) => s.length * 14);
+    expect(big.w).toBe(182); // 140 + 36 + 2 = 178, up to 182
+    expect(big.h).toBe(42); // 26 + 10 + 4 = 40, up to 42
     // A long wrapping line breaks at the width cap and grows taller instead.
     const long = fitSize([{ text: 'word '.repeat(30).trim(), check: false }], PAD_FACE, measure);
-    expect(long.w).toBe(420);
-    expect(long.h).toBeGreaterThan(42);
+    expect(long.w).toBe(210);
+    expect(long.h).toBeGreaterThan(21);
+  });
+
+  it('gives tiny text tiny margins', () => {
+    const tiny = fitSize([{ text: 'ab', check: false }], { ...PORTAL_FACE, size: 1 }, (s) => s.length);
+    expect(tiny).toEqual({ w: 14, h: 7 });
   });
 
   it('stores only fields that differ from defaults and deletes face when back to defaults', () => {
@@ -39,7 +45,7 @@ describe('face', () => {
     expect(n.face).toEqual({ shape: 'rect', halign: 'center', size: 20 });
     expect(faceOf(n)).toEqual({ shape: 'rect', halign: 'center', valign: 'middle', size: 20, wrap: 'clip' });
 
-    setFace(n, { shape: 'round', halign: 'left', size: 15 });
+    setFace(n, { shape: 'round', halign: 'left', size: 8 });
     expect(n.face).toBeUndefined();
   });
 

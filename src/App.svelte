@@ -25,6 +25,8 @@
   import { boardToMarkdown } from './board/markdown';
   import { faceOf } from './board/face';
   import { DEFAULT_GRID, GRID_SIZES, isGridSize, type GridSize } from './board/grid';
+  import type { Layout } from './board/arrange';
+  import ArrangePicker from './ArrangePicker.svelte';
   import { createSyncController, localStore, type SyncController, type SyncState } from './sync/controller';
   import { githubClient } from './sync/github';
   import type { Board } from './board/types';
@@ -80,7 +82,7 @@
   let snapOn = $state(initialUi.snap);
   let lockAllOn = $state(initialUi.lockAll);
   let grid = $state<GridSize>(initialUi.grid);
-  const GRID_NAMES: Record<GridSize, string> = { 7: 'Small', 14: 'Medium', 28: 'Large' };
+  const GRID_NAMES: Record<GridSize, string> = { 7: 'Small', 14: 'Medium', 28: 'Large', 56: 'Extra large', 112: 'Huge' };
 
   function nextGrid() {
     grid = GRID_SIZES[(GRID_SIZES.indexOf(grid) + 1) % GRID_SIZES.length];
@@ -337,9 +339,29 @@
   });
   let reorderId = $state<string | null>(null);
 
-  function sortSelection() {
-    view?.sortBuckets(sortable);
+  let arrangeOpen = $state(false);
+
+  /** The first selected sortable bucket's card count and size, for the picker's previews. */
+  const arrangeInfo = $derived.by(() => {
+    version;
+    const id = sortable[0];
+    const b = id && view ? view.board.items[id] : null;
+    if (!b || !view) return null;
+    const count = Object.values(view.board.items).filter((i) => i.parent === id && i.kind === 'note').length;
+    return { count, w: b.w, h: b.h };
+  });
+
+  /** One bucket: arrange it and stay in Reorder so cards can be swapped. Several: arrange them all. */
+  function pickLayout(layout: Layout) {
+    arrangeOpen = false;
+    if (!view || !sortable.length) return;
+    if (sortable.length === 1) view.startReorder(sortable[0], layout);
+    else view.sortBuckets(sortable, layout);
   }
+
+  $effect(() => {
+    if (!sortable.length || reorderId) arrangeOpen = false;
+  });
 
   function toggleReorder() {
     if (!view) return;
@@ -820,20 +842,13 @@
           {#if sortable.length && !reorderId}
             <button
               type="button"
+              aria-haspopup="dialog"
               onclick={() => {
-                sortSelection();
+                arrangeOpen = true;
+                formatOpen = false;
                 toolsOpen = false;
               }}
-            >Sort</button>
-            {#if sortable.length === 1}
-              <button
-                type="button"
-                onclick={() => {
-                  toggleReorder();
-                  toolsOpen = false;
-                }}
-              >Reorder</button>
-            {/if}
+            >Arrange</button>
           {/if}
           <button
             type="button"
@@ -861,6 +876,14 @@
               toolsOpen = false;
             }}
           >Fit all</button>
+          <button
+            type="button"
+            title="Halve every note and bucket on this board, to match the smaller sizes. Undo puts it back."
+            onclick={() => {
+              view?.shrinkBoard();
+              toolsOpen = false;
+            }}
+          >Shrink board</button>
         </div>
       {/if}
       <div class="tools-row">
@@ -894,10 +917,16 @@
       {#if reorderId}
         <button type="button" class="toggle" aria-pressed="true" onclick={toggleReorder}>Done</button>
       {:else if sortable.length}
-        <button type="button" onclick={sortSelection}>Sort</button>
-        {#if sortable.length === 1}
-          <button type="button" onclick={toggleReorder}>Reorder</button>
-        {/if}
+        <button
+          type="button"
+          class="toggle"
+          aria-haspopup="dialog"
+          aria-pressed={arrangeOpen}
+          onclick={() => {
+            arrangeOpen = !arrangeOpen;
+            if (arrangeOpen) formatOpen = false;
+          }}
+        >Arrange</button>
       {/if}
       {#if selLocked !== null}
         <button type="button" onclick={toggleLockSelection}>{selLocked ? 'Unlock' : 'Lock'}</button>
@@ -915,6 +944,11 @@
       <button type="button" aria-label="Grid size {GRID_NAMES[grid]}, click to change" onclick={nextGrid}>Grid: {GRID_NAMES[grid]}</button>
       <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
       <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
+      <button
+        type="button"
+        title="Halve every note and bucket on this board, to match the smaller sizes. Undo puts it back."
+        onclick={() => view?.shrinkBoard()}
+      >Shrink board</button>
     {/if}
   </div>
   <Sidebar
@@ -1073,6 +1107,16 @@
         view?.removeLink(id);
       }}
     >Remove string</button>
+  {/if}
+  {#if arrangeOpen && arrangeInfo}
+    <ArrangePicker
+      count={arrangeInfo.count}
+      w={arrangeInfo.w}
+      h={arrangeInfo.h}
+      buckets={sortable.length}
+      onPick={pickLayout}
+      onClose={() => (arrangeOpen = false)}
+    />
   {/if}
   {#if formatOpen && selectedNote}
     {@const fn = selectedNote}

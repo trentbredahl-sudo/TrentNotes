@@ -3,7 +3,7 @@ import { gridSize } from './grid';
 
 const MIN_SCREEN_SPACING = 14;
 const RIPPLE_RADIUS = 180;
-const RIPPLE_MAX_PX = 4;
+const RIPPLE_MAX_PX = 2;
 
 export interface Mover {
   x: number; // world centre

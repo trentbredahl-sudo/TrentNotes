@@ -13,14 +13,15 @@ import {
   renameOption as renameOptionInBoard,
 } from './lists';
 import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, type Pt } from './strings';
-import { fitCamera, screenToWorld, worldToScreen } from './camera';
+import { clampZoom, fitCamera, screenToWorld, worldToScreen } from './camera';
+import { SHRINK, shrinkBoard } from './compact';
 import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { parsePadLines, toggleCheckLine } from './checks';
-import { faceOf, fitSize, setFace as applyFacePatch } from './face';
-import { gridSize, setGridSize } from './grid';
-import { dropInSlot, moveIntoBucket, nearestSlot, placeInSlot, sortBucket, type Slot } from './arrange';
+import { DEFAULT_SIZE, faceOf, fitSize, setFace as applyFacePatch } from './face';
+import { FIT_GRID_MAX, gridSize, setGridSize } from './grid';
+import { dropInSlot, moveIntoBucket, nearestSlot, placeInSlot, sortBucket, type Layout, type Slot } from './arrange';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
@@ -111,17 +112,22 @@ export interface View {
   setDropTarget(id: Id | null): void;
   setDrawMode(on: boolean): void;
   setSnap(on: boolean): void;
-  /** Grid square size in world units: 7, 14 or 28. Redraws the dots. */
+  /** Grid square size in world units: 7, 14, 28, 56 or 112. Redraws the dots. */
   setGrid(size: number): void;
   /** Sorts each given bucket that has 2 or more cards. One undo step. Returns how many were sorted. */
-  sortBuckets(ids: Id[]): number;
-  /** Sorts the bucket and shows its slots, so cards can be swapped or moved into empty slots. */
-  startReorder(bucketId: Id): boolean;
+  sortBuckets(ids: Id[], layout?: Layout): number;
+  /** Arranges the bucket in a layout and shows its slots, so cards can be swapped or moved into empty slots. */
+  startReorder(bucketId: Id, layout?: Layout): boolean;
   endReorder(): void;
   /** The bucket being reordered, or null. */
   reorderingId(): Id | null;
   /** After a drag in reorder: lands the card in the nearest slot. False when not a reorder drag. */
   reorderDrop(id: Id): boolean;
+  /**
+   * Halves the whole board (positions, sizes, set text sizes) and doubles the zoom, so nothing
+   * seems to move on screen. One undo step. False when the board is empty.
+   */
+  shrinkBoard(): boolean;
   setFlow(ids: Id[], on: boolean): void;
   /** Moves a flow card along its bucket's first flow arrow. */
   flowNext(id: Id): void;
@@ -159,12 +165,13 @@ export interface View {
   destroy(): void;
 }
 
-const NOTE_H = 42;
-const PAD_W = 196;
-const PAD_H = 112;
+const NOTE_H = 21;
+const PAD_W = 98;
+const PAD_H = 56;
 const OVERLAY_MS = 180;
-const CAMERA_SPRING = { stiffness: 120, damping: 16 };
-const STRING_SPRING = { stiffness: 90, damping: 9 };
+// Near critical damping (2 * sqrt(stiffness)): things arrive without bouncing past.
+const CAMERA_SPRING = { stiffness: 120, damping: 22 };
+const STRING_SPRING = { stiffness: 90, damping: 16 };
 // One media query, read live: it was rebuilt for every moving note on every frame before.
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reduceMotion = () => motionQuery.matches;
@@ -177,12 +184,13 @@ function measureText(text: string, fontPx: number): number {
   return measureCtx.measureText(text).width;
 }
 
-export function noteWidth(title: string, fontPx = 15): number {
+export function noteWidth(title: string, fontPx = DEFAULT_SIZE): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
   const family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
   measureCtx.font = `${fontPx}px ${family}`;
-  const w = measureCtx.measureText(title).width + 28;
-  return Math.min(280, Math.max(70, Math.ceil(w / 14) * 14));
+  // Side padding is 0.9em each, matching .face.
+  const w = measureCtx.measureText(title).width + fontPx * 1.8 + 2;
+  return Math.min(280, Math.max(14, Math.ceil(w / 7) * 7));
 }
 
 export function createView(
@@ -421,7 +429,8 @@ export function createView(
       d.sx += (d.vx - d.sx) * 0.18;
       d.sy += (d.vy - d.sy) * 0.18;
       const speed = Math.hypot(d.sx, d.sy);
-      const k = Math.min(speed / 6000, 0.12);
+      // Kept subtle: a hint of give, not a wobble.
+      const k = Math.min(speed / 16000, 0.04);
       if (k > 0.002) {
         const ux = d.sx / speed;
         const uy = d.sy / speed;
@@ -1430,7 +1439,7 @@ export function createView(
       setGridSize(size);
       camDirty = true;
     },
-    sortBuckets(ids) {
+    sortBuckets(ids, layout = 'auto') {
       const targets = ids.filter(
         (id) =>
           board.items[id]?.kind === 'bucket' &&
@@ -1439,18 +1448,18 @@ export function createView(
       if (!targets.length) return 0;
       endReorder();
       hooks.beforeChange?.();
-      for (const id of targets) sortBucket(board, id, gridSize());
+      for (const id of targets) sortBucket(board, id, gridSize(), layout);
       for (const id of targets) for (const c of descendantsOf(board, id)) wake(c.id);
       commit(targets[0]);
       return targets.length;
     },
-    startReorder(bucketId) {
+    startReorder(bucketId, layout = 'auto') {
       const bucket = board.items[bucketId];
       if (!bucket || bucket.kind !== 'bucket') return false;
       if (Object.values(board.items).filter((i) => i.parent === bucketId && i.kind === 'note').length < 2) return false;
       endReorder();
       hooks.beforeChange?.();
-      const res = sortBucket(board, bucketId, gridSize());
+      const res = sortBucket(board, bucketId, gridSize(), layout);
       if (!res) return false;
       for (const c of descendantsOf(board, bucketId)) wake(c.id);
       commit(bucketId);
@@ -1475,6 +1484,39 @@ export function createView(
         }
       });
       commit(bucket.id);
+      return true;
+    },
+    shrinkBoard() {
+      if (!Object.keys(board.items).length) return false;
+      endReorder();
+      hooks.beforeChange?.();
+      shrinkBoard(board, SHRINK);
+      // Keep the world point at the screen centre where it is, at double the zoom.
+      const centre = screenToWorld(camera, width / 2, height / 2);
+      const zoom = clampZoom(camera.zoom / SHRINK);
+      camera.zoom = zoom;
+      camera.x = width / 2 - centre.x * SHRINK * zoom;
+      camera.y = height / 2 - centre.y * SHRINK * zoom;
+      fit = null;
+      camDirty = true;
+      // Jump, not spring: the board should look the same, just smaller in world units.
+      for (const [id, d] of drawn) {
+        const item = board.items[id];
+        if (!item) continue;
+        d.x = item.x;
+        d.y = item.y;
+        d.w = item.w;
+        d.h = item.h;
+        d.vx = d.vy = d.vw = d.vh = 0;
+        d.moving = false;
+        applyFace(item, d);
+        writeItem(item, d);
+      }
+      syncStrings(true);
+      aidDirty = true;
+      restack();
+      emit();
+      hooks.cameraMove?.();
       return true;
     },
     setFlow(ids, on) {
@@ -1691,7 +1733,7 @@ export function createView(
         item.mode === 'pad'
           ? parsePadLines(item.title).map((l) => ({ text: l.text, check: l.check !== null }))
           : [{ text: item.title, check: false }];
-      const size = fitSize(lines, face, (s) => measureText(s, face.size), gridSize());
+      const size = fitSize(lines, face, (s) => measureText(s, face.size), Math.min(gridSize(), FIT_GRID_MAX));
       item.w = size.w;
       item.h = size.h;
       // A note that is not one standard line tall keeps its fitted size; a one-liner grows with its text again.

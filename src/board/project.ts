@@ -10,6 +10,7 @@ import { addLink, nextInFlow } from './links';
 import { moveIntoBucket } from './arrange';
 import { parseLine } from './doc';
 import { GAP, HEADER, PAD, settle } from './settle';
+import { DEFAULT_SIZE } from './face';
 
 export const FEATURE_STAGES = ['Feature ideas', 'Ready to test', 'Done'] as const;
 export const BUG_STAGES = ['Bugs', 'Fix ready to test', 'Fixed'] as const;
@@ -19,11 +20,12 @@ export const STATE_HEAD = 'STATE';
 /** The Home board's bucket for quick notes waiting to be sorted. */
 export const DROP_BOX = 'Drop box';
 
-const COL_W = 336;
-const COL_GAP = 112;
-const ROW_GAP = 56;
-const BUCKET_H = 168;
-const CARD_H = 42;
+// At the compact board scale (half the old sizes, text 8).
+const COL_W = 168;
+const COL_GAP = 56;
+const ROW_GAP = 28;
+const BUCKET_H = 84;
+const CARD_H = 21;
 
 export interface StateInfo {
   goal: string;
@@ -47,18 +49,18 @@ export function stateText(s: StateInfo): string {
 }
 
 /** A rough height for pad text of a given width; the app measures properly, this is for scripts. */
-export function padHeight(text: string, w: number, size = 15): number {
-  const perLine = Math.max(8, Math.floor((w - 28) / (size * 0.55)));
+export function padHeight(text: string, w: number, size = DEFAULT_SIZE): number {
+  const perLine = Math.max(8, Math.floor((w - size * 1.8) / (size * 0.55)));
   let rows = 0;
   for (const line of text.split('\n')) rows += Math.max(1, Math.ceil(line.length / perLine));
-  const h = rows * size * 1.3 + 20;
-  return Math.ceil(h / 14) * 14;
+  const h = rows * size * 1.3 + size * 0.5 + 6;
+  return Math.ceil(h / 7) * 7;
 }
 
 /** A card width that fits its title on one line, on the grid. */
 export function cardWidth(title: string): number {
-  const w = title.length * 8.4 + 40;
-  return Math.min(COL_W - 2 * PAD, Math.max(112, Math.ceil(w / 14) * 14));
+  const w = title.length * DEFAULT_SIZE * 0.56 + 20;
+  return Math.min(COL_W - 2 * PAD, Math.max(56, Math.ceil(w / 7) * 7));
 }
 
 function bucket(id: Id, title: string, x: number, y: number, h = BUCKET_H): Item {

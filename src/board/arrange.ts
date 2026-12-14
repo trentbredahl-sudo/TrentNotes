@@ -41,28 +41,101 @@ export function readingOrder(items: Item[]): Item[] {
  * slots. Card sizes land on the grid. Cards never go below the note minimum; the bucket then grows.
  */
 export function sortGrid(w: number, h: number, n: number, grid: number): SortGrid {
-  const innerW = w - 2 * PAD;
-  const innerH = h - HEADER - 2 * PAD;
-  const down = (v: number) => Math.floor(v / grid) * grid;
-  let best: { cols: number; rows: number; cw: number; ch: number; score: number; empty: number } | null = null;
+  let best: { cols: number; score: number; empty: number } | null = null;
   for (let cols = 1; cols <= Math.max(1, n); cols++) {
-    const rows = Math.ceil(n / cols);
-    const cw = Math.max(MIN_NOTE_W, down((innerW - (cols - 1) * GAP) / cols));
-    const ch = Math.max(MIN_NOTE_H, down((innerH - (rows - 1) * GAP) / rows));
+    const { cw, ch, rows } = cellSize(w, h, n, cols, grid);
     const score = Math.min(cw, ch);
     const empty = cols * rows - n;
     if (!best || score > best.score || (score === best.score && empty < best.empty)) {
-      best = { cols, rows, cw, ch, score, empty };
+      best = { cols, score, empty };
     }
   }
-  const { cols, rows, cw, ch } = best!;
+  return gridWithCols(w, h, n, best!.cols, grid);
+}
+
+function inner(w: number, h: number): { iw: number; ih: number } {
+  return { iw: w - 2 * PAD, ih: h - HEADER - 2 * PAD };
+}
+
+function cellSize(w: number, h: number, n: number, cols: number, grid: number) {
+  const { iw, ih } = inner(w, h);
+  const down = (v: number) => Math.floor(v / grid) * grid;
+  const rows = Math.ceil(n / cols);
+  const cw = Math.max(MIN_NOTE_W, down((iw - (cols - 1) * GAP) / cols));
+  const ch = Math.max(MIN_NOTE_H, down((ih - (rows - 1) * GAP) / rows));
+  return { cw, ch, rows };
+}
+
+/** An even grid with a fixed column count (fewer when there are fewer cards). */
+function gridWithCols(w: number, h: number, n: number, cols: number, grid: number): SortGrid {
+  const c = Math.max(1, Math.min(cols, n));
+  const { cw, ch, rows } = cellSize(w, h, n, c, grid);
   const slots: Slot[] = [];
   for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      slots.push({ x: PAD + c * (cw + GAP), y: HEADER + PAD + r * (ch + GAP), w: cw, h: ch });
+    for (let k = 0; k < c; k++) {
+      slots.push({ x: PAD + k * (cw + GAP), y: HEADER + PAD + r * (ch + GAP), w: cw, h: ch });
     }
   }
-  return { cols, rows, slots };
+  return { cols: c, rows, slots };
+}
+
+/**
+ * Snap layouts for Arrange, like window snapping: each is a set of slots in reading order.
+ * auto picks the even grid with the biggest cards; the focus layouts give the first card a big slot.
+ */
+export const LAYOUTS = ['auto', 'list', 'row', 'two', 'three', 'focus-left', 'focus-top'] as const;
+export type Layout = (typeof LAYOUTS)[number];
+
+export const LAYOUT_NAMES: Record<Layout, string> = {
+  auto: 'Best fit',
+  list: 'One column',
+  row: 'One row',
+  two: 'Two columns',
+  three: 'Three columns',
+  'focus-left': 'Big left, list right',
+  'focus-top': 'Big top, row below',
+};
+
+export function layoutSlots(layout: Layout, w: number, h: number, n: number, grid: number): SortGrid {
+  const down = (v: number) => Math.floor(v / grid) * grid;
+  switch (layout) {
+    case 'list':
+      return gridWithCols(w, h, n, 1, grid);
+    case 'row':
+      return gridWithCols(w, h, n, n, grid);
+    case 'two':
+      return gridWithCols(w, h, n, 2, grid);
+    case 'three':
+      return gridWithCols(w, h, n, 3, grid);
+    case 'focus-left': {
+      if (n < 2) return gridWithCols(w, h, n, 1, grid);
+      const { iw, ih } = inner(w, h);
+      const rest = n - 1;
+      const sideW = Math.max(MIN_NOTE_W, down((iw - GAP) / 3));
+      const bigW = Math.max(MIN_NOTE_W, down(iw - GAP - sideW));
+      const ch = Math.max(MIN_NOTE_H, down((ih - (rest - 1) * GAP) / rest));
+      const colH = rest * ch + (rest - 1) * GAP;
+      const top = HEADER + PAD;
+      const slots: Slot[] = [{ x: PAD, y: top, w: bigW, h: colH }];
+      for (let i = 0; i < rest; i++) slots.push({ x: PAD + bigW + GAP, y: top + i * (ch + GAP), w: sideW, h: ch });
+      return { cols: 2, rows: rest, slots };
+    }
+    case 'focus-top': {
+      if (n < 2) return gridWithCols(w, h, n, 1, grid);
+      const { iw, ih } = inner(w, h);
+      const rest = n - 1;
+      const rowH = Math.max(MIN_NOTE_H, down((ih - GAP) / 3));
+      const bigH = Math.max(MIN_NOTE_H, down(ih - GAP - rowH));
+      const cw = Math.max(MIN_NOTE_W, down((iw - (rest - 1) * GAP) / rest));
+      const rowW = rest * cw + (rest - 1) * GAP;
+      const top = HEADER + PAD;
+      const slots: Slot[] = [{ x: PAD, y: top, w: rowW, h: bigH }];
+      for (let i = 0; i < rest; i++) slots.push({ x: PAD + i * (cw + GAP), y: top + bigH + GAP, w: cw, h: rowH });
+      return { cols: rest, rows: 2, slots };
+    }
+    default:
+      return sortGrid(w, h, n, grid);
+  }
 }
 
 /** Puts card `id` into slot `slot` of `bucket`: same size as the slot, its top-left on the slot. */
@@ -85,12 +158,13 @@ export function sortBucket(
   board: Board,
   bucketId: Id,
   grid: number,
+  layout: Layout = 'auto',
 ): { grid: SortGrid; order: (Id | null)[] } | null {
   const bucket = board.items[bucketId];
   if (!bucket || bucket.kind !== 'bucket') return null;
   const cards = readingOrder(cardsOf(board, bucketId));
   if (cards.length < 2) return null;
-  const g = sortGrid(bucket.w, bucket.h, cards.length, grid);
+  const g = layoutSlots(layout, bucket.w, bucket.h, cards.length, grid);
   const order: (Id | null)[] = g.slots.map((_, i) => cards[i]?.id ?? null);
   cards.forEach((c, i) => placeInSlot(board, bucketId, c.id, g.slots[i]));
   return { grid: g, order };

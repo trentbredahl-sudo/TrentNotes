@@ -146,16 +146,16 @@ describe('model', () => {
     expect(copy).not.toBeNull();
     expect(copy!.id).toBe('copy-1');
     expect(copy!.parent).toBe('outer');
-    expect(copy!.x).toBe(48);
-    expect(copy!.y).toBe(68);
+    expect(copy!.x).toBe(34);
+    expect(copy!.y).toBe(54);
     expect(copy!.color).toBe('dusk');
     expect(copy!.clear).toBe(true);
 
     const copiedChild = b.items['copy-2'];
     expect(copiedChild).toBeDefined();
     expect(copiedChild.parent).toBe('copy-1');
-    expect(copiedChild.x).toBe(62);
-    expect(copiedChild.y).toBe(108);
+    expect(copiedChild.x).toBe(48);
+    expect(copiedChild.y).toBe(94);
     expect(copiedChild.face).toEqual({ shape: 'rect', size: 18 });
     expect(copiedChild.color).toBe('rose');
     expect(copiedChild.clear).toBe(true);

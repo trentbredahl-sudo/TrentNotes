@@ -2,13 +2,14 @@ import type { Board, Id, Item } from './types';
 import { depthOf, moveItem } from './model';
 import { gridSize } from './grid';
 
-export const GAP = 14;
-export const PAD = 14;
-export const HEADER = 28;
-export const MIN_BUCKET_W = 126;
-export const MIN_BUCKET_H = 84;
-export const MIN_NOTE_W = 56;
-export const MIN_NOTE_H = 28;
+// Compact scale: half the old sizes, so small text can use the space. Shrink board halves old boards to match.
+export const GAP = 7;
+export const PAD = 7;
+export const HEADER = 14;
+export const MIN_BUCKET_W = 63;
+export const MIN_BUCKET_H = 42;
+export const MIN_NOTE_W = 14;
+export const MIN_NOTE_H = 7;
 
 const EPS = 0.001;
 
