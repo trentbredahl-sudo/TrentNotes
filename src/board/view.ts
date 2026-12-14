@@ -1,4 +1,4 @@
-import type { Block, Board, Camera, Face, Id, Item, Link, OptionList } from './types';
+import type { Block, Board, Camera, Face, Id, Item, Link, OptionList, Tint } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
@@ -94,6 +94,7 @@ export interface View {
   setTitle(id: Id, title: string, tag?: string): void;
   setDoc(id: Id, doc: Block[], tag?: string): void;
   setFace(id: Id, patch: Partial<Face>, tag?: string): void;
+  setTint(id: Id, color: Tint | null, clear: boolean, tag?: string): void;
   fitToText(id: Id): void;
   addList(name: string): OptionList;
   renameList(id: Id, name: string): void;
@@ -179,6 +180,12 @@ export function createView(
     accent: rootStyle.getPropertyValue('--accent').trim() || '#7cc4ff',
   };
 
+  function applyTint(item: Item, d: Drawn): void {
+    if (item.color) d.el.dataset.tint = item.color;
+    else delete d.el.dataset.tint;
+    d.el.classList.toggle('clear', Boolean(item.clear));
+  }
+
   function applyFace(item: Item, d: Drawn): void {
     if (item.kind !== 'note') return;
     const f = faceOf(item);
@@ -241,6 +248,7 @@ export function createView(
       moving: true,
     };
     applyFace(item, d);
+    applyTint(item, d);
     return d;
   }
 
@@ -1056,6 +1064,18 @@ export function createView(
       }
       commit(id);
     },
+    setTint(id, color, clear, tag) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d) return;
+      hooks.beforeChange?.(tag);
+      if (color) item.color = color;
+      else delete item.color;
+      if (clear) item.clear = true;
+      else delete item.clear;
+      applyTint(item, d);
+      emit();
+    },
     fitToText(id) {
       const item = board.items[id];
       const d = drawn.get(id);
@@ -1133,6 +1153,7 @@ export function createView(
         } else {
           existing.label.textContent = item.title;
           applyFace(item, existing);
+          applyTint(item, existing);
         }
       }
       if (selectedId && !board.items[selectedId]) {

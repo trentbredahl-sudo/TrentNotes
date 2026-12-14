@@ -231,7 +231,12 @@
               onpointerleave={cancelHold}
               oncontextmenu={(e) => contextMenu(e, row.id)}
               onclick={() => click(row.id)}
-            >{row.title}</button>
+            >
+              {#if row.color}
+                <span class="tint-dot" style:background={`var(--tint-${row.color})`} aria-hidden="true"></span>
+              {/if}
+              <span class="row-title">{row.title}</span>
+            </button>
             {#if row.kind === 'note' && row.mode !== 'pad'}
               <button
                 type="button"
@@ -466,11 +471,26 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+  }
+
+  .tint-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+
+  .row-title {
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    touch-action: manipulation;
-    -webkit-touch-callout: none;
   }
 
   .row.is-bucket .row-main {

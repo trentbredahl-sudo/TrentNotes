@@ -1,4 +1,4 @@
-import type { Board, Id } from './types';
+import type { Board, Id, Tint } from './types';
 import { childrenOf, labelOf, pathOf } from './model';
 
 export interface Row {
@@ -6,6 +6,7 @@ export interface Row {
   depth: number;
   kind: 'note' | 'bucket';
   mode?: 'portal' | 'pad';
+  color?: Tint;
   title: string;
   hasChildren: boolean;
   open: boolean;
@@ -52,6 +53,7 @@ export function buildRows(board: Board, collapsed: Set<Id>, filter: string): Row
         depth,
         kind: k.kind,
         mode: k.kind === 'note' ? k.mode : undefined,
+        color: k.color,
         title: labelOf(k),
         hasChildren,
         open,

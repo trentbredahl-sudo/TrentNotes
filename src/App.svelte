@@ -156,6 +156,13 @@
     }
   });
 
+  const menuTint = $derived.by(() => {
+    version;
+    if (!view || !menu) return { color: null, clear: false };
+    const item = view.board.items[menu.id];
+    return { color: item?.color ?? null, clear: Boolean(item?.clear) };
+  });
+
   const optionLists = $derived.by(() => {
     version;
     return view ? view.board.lists.map((l) => ({ id: l.id, name: l.name, options: [...l.options] })) : [];
@@ -571,8 +578,12 @@
     <Menu
       title={m.title}
       path={m.path}
+      kind={m.kind}
+      color={menuTint.color}
+      clear={menuTint.clear}
       x={m.x}
       y={m.y}
+      onSetTint={(color, clear) => view?.setTint(m.id, color, clear, `tint-${m.id}`)}
       onClose={() => closeMenu(true)}
       onOpen={m.kind === 'note' && m.mode === 'portal'
         ? () => {

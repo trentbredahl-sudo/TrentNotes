@@ -12,6 +12,22 @@
   --guide-line: rgba(124, 196, 255, 0.55);
   --string: rgba(160, 166, 175, 0.7);
   --bucket-grab: rgba(255, 255, 255, 0.11);
+  --tint-slate: #3b4252;
+  --tint-slate-ring: #56607a;
+  --tint-sage: #3d4a40;
+  --tint-sage-ring: #586b5b;
+  --tint-moss: #454a36;
+  --tint-moss-ring: #646b4c;
+  --tint-sand: #4d4536;
+  --tint-sand-ring: #6e634c;
+  --tint-clay: #4f3d36;
+  --tint-clay-ring: #72574c;
+  --tint-rose: #4d3a40;
+  --tint-rose-ring: #6f535c;
+  --tint-plum: #433a4d;
+  --tint-plum-ring: #5f536f;
+  --tint-dusk: #34454d;
+  --tint-dusk-ring: #4a636f;
   --radius: 8px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -75,15 +91,31 @@ body {
   --hair: 1px;
 }
 
+.board [data-tint='slate'] { --fill: var(--tint-slate); --ring: var(--tint-slate-ring); }
+.board [data-tint='sage'] { --fill: var(--tint-sage); --ring: var(--tint-sage-ring); }
+.board [data-tint='moss'] { --fill: var(--tint-moss); --ring: var(--tint-moss-ring); }
+.board [data-tint='sand'] { --fill: var(--tint-sand); --ring: var(--tint-sand-ring); }
+.board [data-tint='clay'] { --fill: var(--tint-clay); --ring: var(--tint-clay-ring); }
+.board [data-tint='rose'] { --fill: var(--tint-rose); --ring: var(--tint-rose-ring); }
+.board [data-tint='plum'] { --fill: var(--tint-plum); --ring: var(--tint-plum-ring); }
+.board [data-tint='dusk'] { --fill: var(--tint-dusk); --ring: var(--tint-dusk-ring); }
+
 .board .note {
   position: absolute;
   left: 0;
   top: 0;
-  background: var(--note);
-  box-shadow: inset 0 0 0 var(--hair) var(--note-border);
+  --note-bg: var(--fill, var(--note));
+  --note-ring: var(--ring, var(--note-border));
+  background: var(--note-bg);
+  box-shadow: inset 0 0 0 var(--hair) var(--note-ring);
   border-radius: var(--radius);
   color: var(--text);
   cursor: grab;
+}
+
+.board .note.clear {
+  --note-bg: color-mix(in srgb, var(--fill, var(--note)) 55%, transparent);
+  background: var(--note-bg);
 }
 
 .board .note.square {
@@ -191,7 +223,7 @@ body {
 
 .board .note.held {
   cursor: grabbing;
-  box-shadow: inset 0 0 0 var(--hair) var(--note-border), 0 6px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 var(--hair) var(--note-ring), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .board .note.selected.held {
@@ -200,31 +232,31 @@ body {
 
 .board .note.portal {
   box-shadow:
-    inset 0 0 0 var(--hair) var(--note-border),
-    inset 0 0 0 calc(var(--hair) * 5) var(--note),
-    inset 0 0 0 calc(var(--hair) * 6) var(--note-border);
+    inset 0 0 0 var(--hair) var(--note-ring),
+    inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
+    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring);
 }
 
 .board .note.portal.selected {
   box-shadow:
     inset 0 0 0 calc(var(--hair) * 2) var(--accent),
-    inset 0 0 0 calc(var(--hair) * 5) var(--note),
-    inset 0 0 0 calc(var(--hair) * 6) var(--note-border);
+    inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
+    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring);
 }
 
 .board .note.portal.held {
   box-shadow:
-    inset 0 0 0 var(--hair) var(--note-border),
-    inset 0 0 0 calc(var(--hair) * 5) var(--note),
-    inset 0 0 0 calc(var(--hair) * 6) var(--note-border),
+    inset 0 0 0 var(--hair) var(--note-ring),
+    inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
+    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring),
     0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .board .note.portal.selected.held {
   box-shadow:
     inset 0 0 0 calc(var(--hair) * 2) var(--accent),
-    inset 0 0 0 calc(var(--hair) * 5) var(--note),
-    inset 0 0 0 calc(var(--hair) * 6) var(--note-border),
+    inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
+    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring),
     0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
@@ -238,9 +270,21 @@ body {
   left: 0;
   top: 0;
   --depth: 0;
-  background: hsl(215 9% calc(11% + var(--depth) * 2.4%));
-  box-shadow: inset 0 0 0 var(--hair) var(--note-border);
+  --bucket-base: hsl(215 9% calc(11% + var(--depth) * 2.4%));
+  --bucket-bg: var(--bucket-base);
+  --bucket-ring: var(--ring, var(--note-border));
+  background: var(--bucket-bg);
+  box-shadow: inset 0 0 0 var(--hair) var(--bucket-ring);
   border-radius: 12px;
+}
+
+.board .bucket[data-tint] {
+  --bucket-bg: color-mix(in srgb, var(--fill) 55%, var(--bucket-base));
+  background: var(--bucket-bg);
+}
+
+.board .bucket.clear {
+  background: color-mix(in srgb, var(--bucket-bg) 35%, transparent);
 }
 
 .board .bucket.drop-target {
@@ -248,7 +292,7 @@ body {
 }
 
 .board .bucket.held {
-  box-shadow: inset 0 0 0 var(--hair) var(--note-border), 0 6px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 var(--hair) var(--bucket-ring), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .board .bucket.selected.held {

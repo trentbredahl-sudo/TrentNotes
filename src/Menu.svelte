@@ -1,14 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Tint } from './board/types';
+  import { TINTS } from './board/tints';
 
   interface Props {
     title: string;
     path: string;
+    kind: 'note' | 'bucket';
+    color: Tint | null;
+    clear: boolean;
     x: number;
     y: number;
+    onSetTint: (color: Tint | null, clear: boolean) => void;
     onOpen?: () => void;
     onEditText?: () => void;
     onFormat?: () => void;
+    onDuplicate?: () => void;
     onFitToText?: () => void;
     onSwitchMode?: { label: string; action: () => void };
     onRename?: () => void;
@@ -20,11 +27,16 @@
   let {
     title,
     path,
+    kind,
+    color,
+    clear,
     x,
     y,
+    onSetTint,
     onOpen,
     onEditText,
     onFormat,
+    onDuplicate,
     onFitToText,
     onSwitchMode,
     onRename,
@@ -76,12 +88,16 @@
       onClose();
       return;
     }
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.closest('.tint-field')) {
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
       const items = [...menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
       if (!items.length) return;
-      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      const idx = items.indexOf(active as HTMLButtonElement);
       const next =
         e.key === 'ArrowDown'
           ? (idx + 1) % items.length
@@ -105,6 +121,45 @@
     <div class="menu-title">{title}</div>
     <div class="menu-path">{path}</div>
   </div>
+
+  <fieldset class="tint-field">
+    <legend>Colour</legend>
+    <div class="tint-grid">
+      <input
+        type="radio"
+        name="item-tint"
+        class="swatch"
+        aria-label="Default"
+        title="Default"
+        checked={color === null}
+        style:--sw-fill={kind === 'bucket' ? 'hsl(215 9% 14%)' : 'var(--note)'}
+        style:--sw-ring="var(--note-border)"
+        onchange={() => onSetTint(null, clear)}
+      />
+      {#each TINTS as t (t.key)}
+        <input
+          type="radio"
+          name="item-tint"
+          class="swatch"
+          aria-label={t.name}
+          title={t.name}
+          checked={color === t.key}
+          style:--sw-fill={`var(--tint-${t.key})`}
+          style:--sw-ring={`var(--tint-${t.key}-ring)`}
+          onchange={() => onSetTint(t.key, clear)}
+        />
+      {/each}
+    </div>
+    <label class="clear-toggle">
+      <input
+        type="checkbox"
+        checked={clear}
+        onchange={(e) => onSetTint(color, e.currentTarget.checked)}
+      />
+      <span>See-through</span>
+    </label>
+  </fieldset>
+
   {#if onOpen}
     <button type="button" role="menuitem" onclick={onOpen}>Open</button>
   {/if}
@@ -116,6 +171,9 @@
   {/if}
   {#if onFormat}
     <button type="button" role="menuitem" onclick={onFormat}>Format</button>
+  {/if}
+  {#if onDuplicate}
+    <button type="button" role="menuitem" onclick={onDuplicate}>Duplicate</button>
   {/if}
   {#if onFitToText}
     <button type="button" role="menuitem" onclick={onFitToText}>Fit to text</button>
@@ -130,8 +188,10 @@
 <style>
   .menu {
     position: fixed;
-    min-width: 200px;
+    min-width: 210px;
     max-width: 280px;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     padding: 6px;
     background: var(--bar);
     border: 1px solid var(--note-border);
@@ -165,7 +225,76 @@
     text-overflow: ellipsis;
   }
 
+  .tint-field {
+    border: 0;
+    border-bottom: 1px solid var(--bar-border);
+    margin: 0 0 4px;
+    padding: 4px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .tint-field legend {
+    font-size: 13px;
+    color: var(--text-dim);
+    padding: 0 2px;
+  }
+
+  .tint-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    gap: 6px;
+  }
+
+  .swatch {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-radius: 6px;
+    background: var(--sw-fill);
+    border: 2px solid var(--sw-ring);
+    cursor: pointer;
+  }
+
+  .swatch:checked {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--bg);
+  }
+
+  .swatch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .clear-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .clear-toggle input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .clear-toggle input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   button[role='menuitem'] {
+    flex: none;
     min-height: 44px;
     padding: 0 10px;
     background: none;
@@ -189,11 +318,5 @@
 
   button[role='menuitem'].danger {
     color: #ff9b9b;
-  }
-
-  @media (pointer: coarse) {
-    button[role='menuitem'] {
-      min-height: 44px;
-    }
   }
 </style>
