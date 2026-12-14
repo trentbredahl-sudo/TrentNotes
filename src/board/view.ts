@@ -3,7 +3,7 @@ import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
 import { snapStep, snapValue, type Box, type GuideLine } from './snap';
-import { addLink as addLinkToBoard, liveLinks, removeLink as removeLinkFromBoard } from './links';
+import { addLink as addLinkToBoard, liveLinks, nextInFlow, removeLink as removeLinkFromBoard } from './links';
 import {
   addList as addListToBoard,
   addOption as addOptionToBoard,
@@ -19,6 +19,8 @@ import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { parsePadLines, toggleCheckLine } from './checks';
 import { faceOf, fitSize, setFace as applyFacePatch } from './face';
+import { gridSize, setGridSize } from './grid';
+import { dropInSlot, moveIntoBucket, nearestSlot, placeInSlot, sortBucket, type Slot } from './arrange';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
@@ -55,6 +57,8 @@ export interface Hooks {
   deleted?: (title: string, count: number) => void;
   openNote?: (id: Id) => void;
   drawMode?: (on: boolean) => void;
+  /** Reorder started on a bucket (its id) or ended (null). */
+  reorder?: (bucketId: Id | null) => void;
   menu?: (id: Id, screenX: number, screenY: number) => void;
   linkSelected?: (id: Id | null, screenX: number, screenY: number) => void;
   cameraMove?: () => void;
@@ -107,6 +111,20 @@ export interface View {
   setDropTarget(id: Id | null): void;
   setDrawMode(on: boolean): void;
   setSnap(on: boolean): void;
+  /** Grid square size in world units: 7, 14 or 28. Redraws the dots. */
+  setGrid(size: number): void;
+  /** Sorts each given bucket that has 2 or more cards. One undo step. Returns how many were sorted. */
+  sortBuckets(ids: Id[]): number;
+  /** Sorts the bucket and shows its slots, so cards can be swapped or moved into empty slots. */
+  startReorder(bucketId: Id): boolean;
+  endReorder(): void;
+  /** The bucket being reordered, or null. */
+  reorderingId(): Id | null;
+  /** After a drag in reorder: lands the card in the nearest slot. False when not a reorder drag. */
+  reorderDrop(id: Id): boolean;
+  setFlow(ids: Id[], on: boolean): void;
+  /** Moves a flow card along its bucket's first flow arrow. */
+  flowNext(id: Id): void;
   setSnapAid(aid: { id: Id; lines: GuideLine[] } | null): void;
   setLiveString(live: { from: Id; to: Pt; target: Id | null } | null): void;
   linkAt(screenX: number, screenY: number): Id | null;
@@ -147,7 +165,9 @@ const PAD_H = 112;
 const OVERLAY_MS = 180;
 const CAMERA_SPRING = { stiffness: 120, damping: 16 };
 const STRING_SPRING = { stiffness: 90, damping: 9 };
-const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// One media query, read live: it was rebuilt for every moving note on every frame before.
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reduceMotion = () => motionQuery.matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 function measureText(text: string, fontPx: number): number {
@@ -290,7 +310,18 @@ export function createView(
       const knot = document.createElement('div');
       knot.className = 'knot';
       knot.dataset.part = 'knot';
-      el.append(face, handle, knot);
+      // Flow cards: moves the card along its bucket's flow arrow. The canvas input ignores
+      // presses on buttons, so a tap or Enter both arrive here as a click.
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'flow-next';
+      next.textContent = 'Next';
+      next.setAttribute('aria-label', 'Move to the next bucket in the flow');
+      next.addEventListener('click', (e) => {
+        e.stopPropagation();
+        view.flowNext(item.id);
+      });
+      el.append(face, handle, knot, next);
     } else {
       el.className = 'bucket';
       const title = document.createElement('div');
@@ -302,7 +333,10 @@ export function createView(
       const handle = document.createElement('div');
       handle.className = 'handle';
       handle.dataset.part = 'handle';
-      el.append(title, handle);
+      const knot = document.createElement('div');
+      knot.className = 'knot';
+      knot.dataset.part = 'knot';
+      el.append(title, handle, knot);
     }
     world.appendChild(el);
     const d: Drawn = {
@@ -338,6 +372,15 @@ export function createView(
     return { pa, pb };
   }
 
+  /** Where a link's middle rests. Flow arrows also bow to their left, so a loop A to B to A shows two curves. */
+  function linkRest(l: Link, pa: Pt, pb: Pt): Pt {
+    const r = restPoint(pa, pb);
+    if (!l.flow) return r;
+    const len = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
+    const bow = Math.min(28, len * 0.12);
+    return { x: r.x + ((pb.y - pa.y) / len) * bow, y: r.y - ((pb.x - pa.x) / len) * bow };
+  }
+
   function syncStrings(resetAll = false): void {
     const live = liveLinks(board);
     const liveIds = new Set(live.map((l) => l.id));
@@ -353,7 +396,7 @@ export function createView(
       if (!stringSim.has(l.id)) {
         const ends = linkEndpoints(l.a, l.b);
         if (!ends) continue;
-        const r = restPoint(ends.pa, ends.pb);
+        const r = linkRest(l, ends.pa, ends.pb);
         stringSim.set(l.id, { cx: r.x, cy: r.y, vx: 0, vy: 0, moving: false });
         changed = true;
       }
@@ -371,23 +414,32 @@ export function createView(
       d.el.style.height = d.h + 'px';
       d.wroteH = d.h;
     }
-    const cx = d.w / 2;
-    const cy = d.h / 2;
-    let squash = '';
+    let transform = `translate(${d.x}px, ${d.y}px)`;
     if (item.kind === 'note' && d.moving && !reduceMotion()) {
-      // A bubble moving through water: a gentle stretch along the way it travels, same area.
+      // A drop pulled through water: the leading edge stays firm, the back trails out and the
+      // sides draw in. Smoothed velocity, so a snap's jump does not jolt the shape.
       d.sx += (d.vx - d.sx) * 0.18;
       d.sy += (d.vy - d.sy) * 0.18;
-      const k = Math.min(Math.hypot(d.sx, d.sy) / 7000, 0.09);
+      const speed = Math.hypot(d.sx, d.sy);
+      const k = Math.min(speed / 6000, 0.12);
       if (k > 0.002) {
-        const a = Math.atan2(d.sy, d.sx);
-        squash = ` rotate(${a}rad) scale(${1 + k}, ${1 / (1 + k)}) rotate(${-a}rad)`;
+        const ux = d.sx / speed;
+        const uy = d.sy / speed;
+        const cx = d.w / 2;
+        const cy = d.h / 2;
+        // Distance from the centre to the edge, along the direction of travel.
+        const reach = Math.min(ux ? cx / Math.abs(ux) : Infinity, uy ? cy / Math.abs(uy) : Infinity);
+        const px = cx + ux * reach;
+        const py = cy + uy * reach;
+        const a = Math.atan2(uy, ux);
+        transform +=
+          ` translate(${px}px, ${py}px) rotate(${a}rad) scale(${1 + k}, ${1 / (1 + k)})` +
+          ` rotate(${-a}rad) translate(${-px}px, ${-py}px)`;
       }
     } else {
       d.sx = d.sy = 0;
     }
-    d.el.style.transform =
-      `translate(${d.x}px, ${d.y}px) translate(${cx}px, ${cy}px)${squash} translate(${-cx}px, ${-cy}px)`;
+    d.el.style.transform = transform;
   }
 
   function restack(): void {
@@ -404,6 +456,7 @@ export function createView(
     }
   }
   restack();
+  refreshFlow();
 
   function resize(): void {
     width = root.clientWidth;
@@ -525,7 +578,7 @@ export function createView(
         if (!sim.moving && !movedIds.has(l.a) && !movedIds.has(l.b)) continue;
         const ends = linkEndpoints(l.a, l.b);
         if (!ends) continue;
-        const target = restPoint(ends.pa, ends.pb);
+        const target = linkRest(l, ends.pa, ends.pb);
         if (snap) {
           sim.cx = target.x;
           sim.cy = target.y;
@@ -573,15 +626,18 @@ export function createView(
             anyStringMoving = true;
           }
         }
+        const fromKind = board.items[liveString.from]?.kind ?? 'note';
         liveDrawn = {
           a: pa,
           c: { x: liveSim.cx, y: liveSim.cy },
           b: endPt,
           selected: Boolean(targetD),
+          arrow: fromKind === 'bucket',
         };
         const maxRange = 160 / camera.zoom;
         for (const it of Object.values(board.items)) {
-          if (it.kind !== 'note' || it.id === liveString.from) continue;
+          // Notes take strings from notes; buckets take flow arrows from buckets.
+          if (it.kind !== fromKind || it.id === liveString.from) continue;
           const d = drawn.get(it.id);
           const box: Box = d ? { x: d.x, y: d.y, w: d.w, h: d.h } : it;
           const cp = closestBoxPoint(box, liveString.to);
@@ -650,6 +706,7 @@ export function createView(
             c: { x: sim.cx, y: sim.cy },
             b: ends.pb,
             selected: l.id === selectedLinkId,
+            arrow: Boolean(l.flow),
           });
         }
       }
@@ -673,7 +730,59 @@ export function createView(
   }
 
   function emit(): void {
+    refreshFlow();
     hooks.change?.();
+  }
+
+  /** Flow cards show their Next button only while their bucket has a flow arrow out. */
+  function refreshFlow(): void {
+    for (const [id, d] of drawn) {
+      const item = board.items[id];
+      if (!item || item.kind !== 'note') continue;
+      const flow = Boolean(item.flow);
+      d.el.classList.toggle('flow', flow);
+      d.el.classList.toggle('has-next', flow && nextInFlow(board, item.parent) !== null);
+    }
+  }
+
+  // Reorder: one bucket's sort slots are shown, and a dragged card lands in the nearest slot.
+  let reorder: { bucket: Id; slots: Slot[]; order: (Id | null)[]; els: HTMLElement[] } | null = null;
+
+  function showSlots(): void {
+    if (!reorder) return;
+    for (const el of reorder.els) el.remove();
+    const host = drawn.get(reorder.bucket)?.el;
+    reorder.els = reorder.slots.map((s) => {
+      const el = document.createElement('div');
+      el.className = 'slot';
+      el.style.transform = `translate(${s.x}px, ${s.y}px)`;
+      el.style.width = s.w + 'px';
+      el.style.height = s.h + 'px';
+      host?.appendChild(el);
+      return el;
+    });
+  }
+
+  function endReorder(): void {
+    if (!reorder) return;
+    for (const el of reorder.els) el.remove();
+    reorder = null;
+    hooks.reorder?.(null);
+  }
+
+  /** After undo or a remote change: keep the slots, and read which card sits in each from positions. */
+  function rebuildReorder(): void {
+    if (!reorder) return;
+    const bucket = board.items[reorder.bucket];
+    if (!bucket) {
+      endReorder();
+      return;
+    }
+    const cards = Object.values(board.items).filter((i) => i.parent === bucket.id && i.kind === 'note');
+    reorder.order = reorder.slots.map(
+      (s) => cards.find((c) => Math.abs(c.x - bucket.x - s.x) < 1 && Math.abs(c.y - bucket.y - s.y) < 1)?.id ?? null,
+    );
+    showSlots();
   }
 
   function setSelectedLink(id: Id | null): void {
@@ -1317,6 +1426,77 @@ export function createView(
       view.snap = on;
       if (!on) view.setSnapAid(null);
     },
+    setGrid(size) {
+      setGridSize(size);
+      camDirty = true;
+    },
+    sortBuckets(ids) {
+      const targets = ids.filter(
+        (id) =>
+          board.items[id]?.kind === 'bucket' &&
+          Object.values(board.items).filter((i) => i.parent === id && i.kind === 'note').length >= 2,
+      );
+      if (!targets.length) return 0;
+      endReorder();
+      hooks.beforeChange?.();
+      for (const id of targets) sortBucket(board, id, gridSize());
+      for (const id of targets) for (const c of descendantsOf(board, id)) wake(c.id);
+      commit(targets[0]);
+      return targets.length;
+    },
+    startReorder(bucketId) {
+      const bucket = board.items[bucketId];
+      if (!bucket || bucket.kind !== 'bucket') return false;
+      if (Object.values(board.items).filter((i) => i.parent === bucketId && i.kind === 'note').length < 2) return false;
+      endReorder();
+      hooks.beforeChange?.();
+      const res = sortBucket(board, bucketId, gridSize());
+      if (!res) return false;
+      for (const c of descendantsOf(board, bucketId)) wake(c.id);
+      commit(bucketId);
+      reorder = { bucket: bucketId, slots: res.grid.slots, order: res.order, els: [] };
+      showSlots();
+      hooks.reorder?.(bucketId);
+      return true;
+    },
+    endReorder,
+    reorderingId: () => reorder?.bucket ?? null,
+    reorderDrop(id) {
+      if (!reorder) return false;
+      const bucket = board.items[reorder.bucket];
+      const item = board.items[id];
+      if (!bucket || !item || item.parent !== bucket.id || !reorder.order.includes(id)) return false;
+      const to = nearestSlot(reorder.slots, item.x + item.w / 2 - bucket.x, item.y + item.h / 2 - bucket.y);
+      reorder.order = dropInSlot(reorder.order, id, to);
+      reorder.order.forEach((cid, i) => {
+        if (cid && board.items[cid]) {
+          placeInSlot(board, bucket.id, cid, reorder!.slots[i]);
+          wake(cid);
+        }
+      });
+      commit(bucket.id);
+      return true;
+    },
+    setFlow(ids, on) {
+      const live = ids.filter((id) => board.items[id]?.kind === 'note' && Boolean(board.items[id].flow) !== on);
+      if (!live.length) return;
+      hooks.beforeChange?.();
+      for (const id of live) {
+        if (on) board.items[id].flow = true;
+        else delete board.items[id].flow;
+      }
+      emit();
+    },
+    flowNext(id) {
+      const item = board.items[id];
+      if (!item || item.kind !== 'note' || !item.flow) return;
+      const target = nextInFlow(board, item.parent);
+      if (!target) return;
+      hooks.beforeChange?.();
+      moveIntoBucket(board, id, target);
+      wake(id);
+      commit(id);
+    },
     setSnapAid(aid) {
       if (aid) {
         if (aidMode === 'idle' || aidMode === 'fade') {
@@ -1383,10 +1563,9 @@ export function createView(
     getSelectedLink: () => selectedLinkId,
     addLink(a, b) {
       if (a === b) return null;
-      const ia = board.items[a];
-      const ib = board.items[b];
-      if (!ia || !ib || ia.kind !== 'note' || ib.kind !== 'note') return null;
-      if (board.links.some((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return null;
+      // Dry run on a copy of the links first, so a refused link leaves no undo step.
+      const probe = { ...board, links: [...board.links] };
+      if (!addLinkToBoard(probe, a, b, 'probe')) return null;
       hooks.beforeChange?.();
       const link = addLinkToBoard(board, a, b, newId('l'));
       if (!link) return null;
@@ -1512,11 +1691,11 @@ export function createView(
         item.mode === 'pad'
           ? parsePadLines(item.title).map((l) => ({ text: l.text, check: l.check !== null }))
           : [{ text: item.title, check: false }];
-      const size = fitSize(lines, face, (s) => measureText(s, face.size));
+      const size = fitSize(lines, face, (s) => measureText(s, face.size), gridSize());
       item.w = size.w;
       item.h = size.h;
-      // A pad that needs more than one line keeps its fitted size; a one-liner grows with its text again.
-      if (item.h > NOTE_H) item.sized = true;
+      // A note that is not one standard line tall keeps its fitted size; a one-liner grows with its text again.
+      if (item.h !== NOTE_H) item.sized = true;
       else delete item.sized;
       commit(id);
     },
@@ -1606,6 +1785,7 @@ export function createView(
       lastAidLines = [];
       stringsAwake = false;
       syncStrings(true);
+      rebuildReorder();
       aidDirty = true;
       restack();
       wake();

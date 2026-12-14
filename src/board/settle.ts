@@ -1,5 +1,6 @@
 import type { Board, Id, Item } from './types';
-import { childrenOf, depthOf, moveItem } from './model';
+import { depthOf, moveItem } from './model';
+import { gridSize } from './grid';
 
 export const GAP = 14;
 export const PAD = 14;
@@ -10,7 +11,6 @@ export const MIN_NOTE_W = 56;
 export const MIN_NOTE_H = 28;
 
 const EPS = 0.001;
-const GRID = 14; // same as snap.ts
 
 function pinnedSet(board: Board, anchorId?: Id): Set<Id> {
   const s = new Set<Id>();
@@ -45,7 +45,8 @@ function pushGroup(board: Board, group: Item[], pinned: Set<Id>): boolean {
       const move = (item: Item, dir: number) => {
         const pos = alongX ? item.x : item.y;
         const target = pos + dir * dist;
-        const landed = dir > 0 ? Math.ceil(target / GRID - EPS) * GRID : Math.floor(target / GRID + EPS) * GRID;
+        const g = gridSize();
+        const landed = dir > 0 ? Math.ceil(target / g - EPS) * g : Math.floor(target / g + EPS) * g;
         const amount = landed - pos;
         if (alongX) moveItem(board, item.id, amount, 0);
         else moveItem(board, item.id, 0, amount);
@@ -60,13 +61,21 @@ function pushGroup(board: Board, group: Item[], pinned: Set<Id>): boolean {
 
 function growBuckets(board: Board): boolean {
   let changed = false;
-  const buckets = Object.values(board.items)
+  const all = Object.values(board.items);
+  const kidsOf = new Map<Id, Item[]>();
+  for (const i of all) {
+    if (i.parent === null) continue;
+    const list = kidsOf.get(i.parent);
+    if (list) list.push(i);
+    else kidsOf.set(i.parent, [i]);
+  }
+  const buckets = all
     .filter((i) => i.kind === 'bucket')
     .map((b) => ({ b, d: depthOf(board, b.id) }))
     .sort((p, q) => q.d - p.d);
   for (const { b } of buckets) {
-    const kids = childrenOf(board, b.id);
-    if (!kids.length) continue;
+    const kids = kidsOf.get(b.id);
+    if (!kids) continue;
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;

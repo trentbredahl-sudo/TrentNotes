@@ -230,7 +230,8 @@ export function attachInput(view: View): () => void {
       if (mode.second) {
         lastBlankTap = { x: 0, y: 0, time: 0 };
         mode = { kind: 'marquee', startX: mode.startX, startY: mode.startY };
-      } else if (item && mode.part === 'knot' && item.kind === 'note') {
+      } else if (item && mode.part === 'knot') {
+        // A note's knot draws a string to a note; a bucket's knot draws a flow arrow to a bucket.
         mode = { kind: 'string', from: item.id, target: null };
         view.setSelected(item.id);
       } else if (item && mode.part === 'handle' && !locked) {
@@ -352,7 +353,8 @@ export function attachInput(view: View): () => void {
       view.wake(item.id);
     } else if (mode.kind === 'string') {
       const worldPt = screenToWorld(view.camera, p.x, p.y);
-      const hit = nearestNote(view.board, worldPt, mode.from, 28 / view.camera.zoom);
+      const fromKind = view.board.items[mode.from]?.kind ?? 'note';
+      const hit = nearestNote(view.board, worldPt, mode.from, 28 / view.camera.zoom, fromKind);
       mode.target = hit ? hit.id : null;
       view.setLiveString({ from: mode.from, to: worldPt, target: mode.target });
     }
@@ -396,6 +398,8 @@ export function attachInput(view: View): () => void {
         } else {
           view.setSelectedLink(null);
           view.setSelected(id);
+          // A tap on the empty canvas ends reorder.
+          if (!item) view.endReorder();
           const now = performance.now();
           const isTitle = Boolean(item && mode.part === 'title');
           const isBlank = !item || (item.kind === 'bucket' && mode.part !== 'title' && mode.part !== 'handle');
@@ -451,8 +455,11 @@ export function attachInput(view: View): () => void {
       view.setDropTarget(null);
       view.setSnapAid(null);
       if (finished) {
-        for (const gid of group) reparent(view.board, gid);
-        view.commit(id);
+        // In reorder, a single card lands in the nearest slot of its bucket instead of moving freely.
+        if (!(group.length === 1 && view.reorderDrop(id))) {
+          for (const gid of group) reparent(view.board, gid);
+          view.commit(id);
+        }
       }
     } else if (mode.kind === 'resize') {
       const id = mode.id;
@@ -489,6 +496,10 @@ export function attachInput(view: View): () => void {
     if (isUiTarget(e.target)) return;
     if (e.key === 'Escape') {
       let cleared = false;
+      if (view.reorderingId()) {
+        view.endReorder();
+        cleared = true;
+      }
       if (view.drawMode) {
         view.setDrawMode(false);
         cleared = true;

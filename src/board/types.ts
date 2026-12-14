@@ -25,6 +25,7 @@ export interface Link {
   id: Id;
   a: Id;
   b: Id;
+  flow?: true; // bucket to bucket: drawn as an arrow from a to b, followed by flow cards
 }
 
 export interface OptionList {
@@ -49,6 +50,7 @@ export interface Item {
   color?: Tint; // notes and buckets; missing means default colour
   clear?: true; // notes and buckets; present means see-through fill
   locked?: true; // notes and buckets; present means it cannot be moved or resized
+  flow?: true; // notes only; present means it shows a Next button that moves it along its bucket's flow arrow
 }
 
 export interface TrashEntry {

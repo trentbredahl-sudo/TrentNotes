@@ -43,12 +43,14 @@ describe('face', () => {
     expect(n.face).toBeUndefined();
   });
 
-  it('clamps font size to 10..48 and ignores buckets', () => {
+  it('clamps font size to 1..48 and ignores buckets', () => {
     const n = note();
     setFace(n, { size: 99 });
     expect(n.face?.size).toBe(48);
     setFace(n, { size: 4 });
-    expect(n.face?.size).toBe(10);
+    expect(n.face?.size).toBe(4);
+    setFace(n, { size: 0 });
+    expect(n.face?.size).toBe(1);
 
     const b: Item = { id: 'b1', kind: 'bucket', title: 'Box', parent: null, x: 0, y: 0, w: 126, h: 84 };
     setFace(b, { shape: 'round' });

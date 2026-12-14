@@ -79,22 +79,27 @@ export function closestBoxPoint(box: Box, p: Pt): Pt {
   };
 }
 
-/** The nearest note to a point, by distance to its box (0 when inside), within maxDist. */
+/**
+ * The nearest item of `kind` to a point, by distance to its box (0 when inside), within maxDist.
+ * When the point is inside several (nested buckets), the smallest one wins.
+ */
 export function nearestNote(
   board: Board,
   p: Pt,
   excludeId: Id,
   maxDist: number,
+  kind: 'note' | 'bucket' = 'note',
 ): { id: Id; dist: number } | null {
-  let best: { id: Id; dist: number } | null = null;
+  let best: { id: Id; dist: number; area: number } | null = null;
   for (const item of Object.values(board.items)) {
-    if (item.kind !== 'note' || item.id === excludeId) continue;
+    if (item.kind !== kind || item.id === excludeId) continue;
     const dx = Math.max(item.x - p.x, 0, p.x - (item.x + item.w));
     const dy = Math.max(item.y - p.y, 0, p.y - (item.y + item.h));
     const dist = Math.hypot(dx, dy);
-    if (dist <= maxDist && (!best || dist < best.dist)) {
-      best = { id: item.id, dist };
+    const area = item.w * item.h;
+    if (dist <= maxDist && (!best || dist < best.dist || (dist === best.dist && area < best.area))) {
+      best = { id: item.id, dist, area };
     }
   }
-  return best;
+  return best ? { id: best.id, dist: best.dist } : null;
 }

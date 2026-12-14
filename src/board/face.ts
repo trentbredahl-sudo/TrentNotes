@@ -1,5 +1,9 @@
 import type { Face, Item } from './types';
 
+/** Font size limits for a note's text, in px. */
+export const MIN_SIZE = 1;
+export const MAX_SIZE = 48;
+
 export const PORTAL_FACE: Face = { shape: 'round', halign: 'left', valign: 'middle', size: 15, wrap: 'clip' };
 export const PAD_FACE: Face = { shape: 'round', halign: 'center', valign: 'middle', size: 15, wrap: 'wrap' };
 
@@ -15,7 +19,7 @@ export function faceOf(item: Item): Face {
     shape: f.shape ?? def.shape,
     halign: f.halign ?? def.halign,
     valign: f.valign ?? def.valign,
-    size: f.size !== undefined ? Math.min(48, Math.max(10, f.size)) : def.size,
+    size: f.size !== undefined ? Math.min(MAX_SIZE, Math.max(MIN_SIZE, f.size)) : def.size,
     wrap: f.wrap ?? def.wrap,
   };
 }
@@ -25,8 +29,7 @@ const PAD_X = 14; // matches .face padding
 const PAD_Y = 4;
 const MAX_W = 420; // a fitted note never grows wider than this
 const MIN_W = 56;
-const MIN_H = 42;
-const up14 = (v: number) => Math.ceil(v / 14) * 14;
+const MIN_H = 28; // small text can make a short note
 
 /**
  * The size a note needs to show all its text at its font size: widest line wide, every line tall.
@@ -36,7 +39,9 @@ export function fitSize(
   lines: { text: string; check: boolean }[],
   face: Face,
   measure: (s: string) => number,
+  grid = 14,
 ): { w: number; h: number } {
+  const up = (v: number) => Math.ceil(v / grid) * grid;
   const maxText = MAX_W - 2 * PAD_X;
   const box = face.size * 1.3; // checkbox plus its gap, 0.9em + 0.4em
   let widest = 0;
@@ -66,8 +71,8 @@ export function fitSize(
     widest = Math.max(widest, Math.min(maxText, rowStart + measure(row.trimEnd())));
     rows++;
   }
-  const w = Math.min(MAX_W, Math.max(MIN_W, up14(Math.min(widest, maxText) + 2 * PAD_X + 2)));
-  const h = Math.max(MIN_H, up14(Math.max(1, rows) * face.size * LINE_HEIGHT + 2 * PAD_Y + 4));
+  const w = Math.min(MAX_W, Math.max(MIN_W, up(Math.min(widest, maxText) + 2 * PAD_X + 2)));
+  const h = Math.max(MIN_H, up(Math.max(1, rows) * face.size * LINE_HEIGHT + 2 * PAD_Y + 4));
   return { w, h };
 }
 
@@ -75,7 +80,7 @@ export function setFace(item: Item, patch: Partial<Face>): void {
   if (item.kind !== 'note') return;
   const def = defaultFace(item);
   const next: Face = { ...faceOf(item), ...patch };
-  next.size = Math.min(48, Math.max(10, next.size));
+  next.size = Math.min(MAX_SIZE, Math.max(MIN_SIZE, next.size));
   const diff: Partial<Face> = {};
   if (next.shape !== def.shape) diff.shape = next.shape;
   if (next.halign !== def.halign) diff.halign = next.halign;

@@ -209,7 +209,7 @@ describe('storage.validateBoard', () => {
           y: 80,
           w: 100,
           h: 42,
-          face: { size: 3 },
+          face: { size: 0.2 },
         },
         n3: {
           id: 'n3',
@@ -233,7 +233,7 @@ describe('storage.validateBoard', () => {
     expect(res!.items.b1.face).toBeUndefined();
     expect(res!.items.b1.sized).toBeUndefined();
     expect(res!.items.n1.face).toEqual({ size: 48 });
-    expect(res!.items.n2.face).toEqual({ size: 10 });
+    expect(res!.items.n2.face).toEqual({ size: 1 });
     expect(res!.items.n3.face).toBeUndefined();
   });
 

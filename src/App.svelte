@@ -22,6 +22,7 @@
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
   import { faceOf } from './board/face';
+  import { DEFAULT_GRID, GRID_SIZES, isGridSize, type GridSize } from './board/grid';
   import { createSyncController, localStore, type SyncController, type SyncState } from './sync/controller';
   import { githubClient } from './sync/github';
   import type { Board } from './board/types';
@@ -33,8 +34,15 @@
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
 
-  function loadUi(): { open: boolean; fontSize: number; snap: boolean; lockAll: boolean; kind: 'portal' | 'pad' } {
-    const fallback = { open: !isPhone(), fontSize: 15, snap: true, lockAll: false, kind: 'portal' as const };
+  function loadUi(): {
+    open: boolean;
+    fontSize: number;
+    snap: boolean;
+    lockAll: boolean;
+    grid: GridSize;
+    kind: 'portal' | 'pad';
+  } {
+    const fallback = { open: !isPhone(), fontSize: 15, snap: true, lockAll: false, grid: DEFAULT_GRID, kind: 'portal' as const };
     try {
       const raw = localStorage.getItem(UI_KEY);
       if (!raw) return fallback;
@@ -47,6 +55,7 @@
             : fallback.fontSize,
         snap: typeof parsed?.snap === 'boolean' ? parsed.snap : fallback.snap,
         lockAll: parsed?.lockAll === true,
+        grid: isGridSize(parsed?.grid) ? parsed.grid : DEFAULT_GRID,
         kind: parsed?.kind === 'pad' ? 'pad' : 'portal',
       };
     } catch {
@@ -68,6 +77,13 @@
   let drawing = $state(false);
   let snapOn = $state(initialUi.snap);
   let lockAllOn = $state(initialUi.lockAll);
+  let grid = $state<GridSize>(initialUi.grid);
+  const GRID_NAMES: Record<GridSize, string> = { 7: 'Small', 14: 'Medium', 28: 'Large' };
+
+  function nextGrid() {
+    grid = GRID_SIZES[(GRID_SIZES.indexOf(grid) + 1) % GRID_SIZES.length];
+    view?.setGrid(grid);
+  }
   let addKind = $state<'portal' | 'pad'>(initialUi.kind);
   let desktopPanelOpen = $state(initialUi.open);
   let panelOpen = $state(isPhone() ? false : initialUi.open);
@@ -208,7 +224,7 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, lockAll: lockAllOn, kind: addKind }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, lockAll: lockAllOn, grid, kind: addKind }));
     } catch {
       // Ignore storage errors for UI prefs.
     }
@@ -278,7 +294,6 @@
     return p && notes.includes(p) ? [p, ...notes.filter((id) => id !== p)] : notes;
   });
 
-  /** The note the Format panel shows: the primary if it is a note, else the first selected note. */
   /** Lock or Unlock for the selection: Unlock only when everything selected is already locked. */
   const selLocked = $derived.by(() => {
     version;
@@ -297,6 +312,30 @@
     view?.setLockAll(lockAllOn);
   }
 
+  /** Selected buckets that Sort can arrange: 2 or more cards directly inside. */
+  const sortable = $derived.by(() => {
+    version;
+    if (!view) return [] as string[];
+    const b = view.board;
+    const cards = new Map<string, number>();
+    for (const i of Object.values(b.items)) {
+      if (i.kind === 'note' && i.parent) cards.set(i.parent, (cards.get(i.parent) ?? 0) + 1);
+    }
+    return selIds.filter((id) => b.items[id]?.kind === 'bucket' && (cards.get(id) ?? 0) >= 2);
+  });
+  let reorderId = $state<string | null>(null);
+
+  function sortSelection() {
+    view?.sortBuckets(sortable);
+  }
+
+  function toggleReorder() {
+    if (!view) return;
+    if (reorderId) view.endReorder();
+    else if (sortable.length === 1) view.startReorder(sortable[0]);
+  }
+
+  /** The note the Format panel shows: the primary if it is a note, else the first selected note. */
   const selectedNote = $derived.by(() => {
     version;
     if (!view || !selectedNoteIds.length) return null;
@@ -306,6 +345,7 @@
       id: item.id,
       face: faceOf(item),
       sized: Boolean(item.sized),
+      flow: Boolean(item.flow),
     };
   });
 
@@ -422,6 +462,7 @@
     view = createView(boardEl, canvasEl, loaded.board, savedCam ?? { x: 0, y: 0, zoom: 1 });
     view.setSnap(snapOn);
     view.setLockAll(lockAllOn);
+    view.setGrid(grid);
     if (!savedCam) {
       const { width, height } = view.size();
       view.camera.x = width / 2;
@@ -448,6 +489,7 @@
     };
     view.hooks.openNote = (id) => openNote(id);
     view.hooks.drawMode = (on) => (drawing = on);
+    view.hooks.reorder = (id) => (reorderId = id);
     view.hooks.menu = openMenu;
     view.hooks.linkSelected = (id, x, y) => {
       selectedLink = id ? { id, x, y } : null;
@@ -763,6 +805,24 @@
             }}
           >{selLocked ? 'Unlock' : 'Lock'}</button>
           <button type="button" class="toggle" aria-pressed={lockAllOn} onclick={toggleLockAll}>Lock all</button>
+          {#if sortable.length && !reorderId}
+            <button
+              type="button"
+              onclick={() => {
+                sortSelection();
+                toolsOpen = false;
+              }}
+            >Sort</button>
+            {#if sortable.length === 1}
+              <button
+                type="button"
+                onclick={() => {
+                  toggleReorder();
+                  toolsOpen = false;
+                }}
+              >Reorder</button>
+            {/if}
+          {/if}
           <button
             type="button"
             class="toggle"
@@ -772,6 +832,7 @@
               view?.setSnap(snapOn);
             }}
           >Snap</button>
+          <button type="button" aria-label="Grid size {GRID_NAMES[grid]}, tap to change" onclick={nextGrid}>Grid: {GRID_NAMES[grid]}</button>
           <button
             type="button"
             class="toggle"
@@ -791,6 +852,9 @@
         </div>
       {/if}
       <div class="tools-row">
+        {#if reorderId}
+          <button type="button" class="toggle" aria-pressed="true" onclick={toggleReorder}>Done</button>
+        {/if}
         {#if selectedNoteIds.length > 1}
           <button type="button" onclick={() => view?.matchSelectedSize()}>Same size</button>
         {/if}
@@ -815,6 +879,14 @@
       {#if selectedNoteIds.length > 1}
         <button type="button" onclick={() => view?.matchSelectedSize()}>Same size</button>
       {/if}
+      {#if reorderId}
+        <button type="button" class="toggle" aria-pressed="true" onclick={toggleReorder}>Done</button>
+      {:else if sortable.length}
+        <button type="button" onclick={sortSelection}>Sort</button>
+        {#if sortable.length === 1}
+          <button type="button" onclick={toggleReorder}>Reorder</button>
+        {/if}
+      {/if}
       {#if selLocked !== null}
         <button type="button" onclick={toggleLockSelection}>{selLocked ? 'Unlock' : 'Lock'}</button>
       {/if}
@@ -828,6 +900,7 @@
           view?.setSnap(snapOn);
         }}
       >Snap</button>
+      <button type="button" aria-label="Grid size {GRID_NAMES[grid]}, click to change" onclick={nextGrid}>Grid: {GRID_NAMES[grid]}</button>
       <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
       <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
     {/if}
@@ -1000,6 +1073,8 @@
           ? view?.setFaceMany(selectedNoteIds, patch, `face-many-${fn.id}`)
           : view?.setFace(fn.id, patch, `face-${fn.id}`)}
       onFitToText={() => view?.fitToText(fn.id)}
+      flow={fn.flow}
+      onFlow={(on) => view?.setFlow(selectedNoteIds, on)}
       onClose={() => {
         formatOpen = false;
         view?.focusItem(fn.id);

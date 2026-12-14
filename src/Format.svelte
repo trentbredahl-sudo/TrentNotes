@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Face } from './board/types';
+  import { MAX_SIZE, MIN_SIZE } from './board/face';
 
   interface Props {
     face: Face;
@@ -8,10 +9,13 @@
     count?: number;
     onChange: (patch: Partial<Face>) => void;
     onFitToText: () => void;
+    /** Flow card: shows a Next button that moves it along its bucket's flow arrow. */
+    flow?: boolean;
+    onFlow?: (on: boolean) => void;
     onClose: () => void;
   }
 
-  let { face, sized, count = 1, onChange, onFitToText, onClose }: Props = $props();
+  let { face, sized, count = 1, onChange, onFitToText, flow = false, onFlow, onClose }: Props = $props();
 
   const shapes: { value: Face['shape']; label: string }[] = [
     { value: 'round', label: 'Round' },
@@ -31,14 +35,14 @@
   ];
 
   function stepSize(delta: number) {
-    const next = Math.min(48, Math.max(10, face.size + delta));
+    const next = Math.min(MAX_SIZE, Math.max(MIN_SIZE, face.size + delta));
     if (next !== face.size) onChange({ size: next });
   }
 
   function onSizeInput(e: Event) {
     const raw = Number((e.currentTarget as HTMLInputElement).value);
-    if (!Number.isFinite(raw)) return;
-    const clamped = Math.min(48, Math.max(10, Math.round(raw)));
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    const clamped = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(raw)));
     if (clamped !== face.size) onChange({ size: clamped });
   }
 
@@ -121,14 +125,14 @@
           type="button"
           class="step-btn"
           aria-label="Decrease font size"
-          disabled={face.size <= 10}
+          disabled={face.size <= MIN_SIZE}
           onclick={() => stepSize(-1)}
         >-</button>
         <input
           id="fmt-size"
           type="number"
-          min="10"
-          max="48"
+          min={MIN_SIZE}
+          max={MAX_SIZE}
           step="1"
           value={face.size}
           oninput={onSizeInput}
@@ -137,7 +141,7 @@
           type="button"
           class="step-btn"
           aria-label="Increase font size"
-          disabled={face.size >= 48}
+          disabled={face.size >= MAX_SIZE}
           onclick={() => stepSize(1)}
         >+</button>
       </div>
@@ -151,6 +155,13 @@
       />
       <span>Wrap text</span>
     </label>
+
+    {#if onFlow}
+      <label class="check-ctl">
+        <input type="checkbox" checked={flow} onchange={(e) => onFlow(e.currentTarget.checked)} />
+        <span>Flow card</span>
+      </label>
+    {/if}
 
     {#if count <= 1}
       <button type="button" class="action-btn" disabled={!sized} onclick={onFitToText}>

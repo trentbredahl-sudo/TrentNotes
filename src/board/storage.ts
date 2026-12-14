@@ -2,6 +2,7 @@ import type { Block, Board, Camera, Col, Face, Id, Item, Link, OptionList, Trash
 import { starterLists } from './lists';
 import { seedBoard } from './seed';
 import { isTint } from './tints';
+import { MAX_SIZE, MIN_SIZE } from './face';
 import { defaultIndex, MAIN_ID, validateIndex, type BoardMeta } from './boards';
 
 export const BOARD_KEY = 'tna.board.v1';
@@ -149,7 +150,7 @@ function sanitizeFace(raw: unknown): Partial<Face> | undefined {
   if (raw.halign === 'left' || raw.halign === 'center' || raw.halign === 'right') out.halign = raw.halign;
   if (raw.valign === 'top' || raw.valign === 'middle' || raw.valign === 'bottom') out.valign = raw.valign;
   if (typeof raw.size === 'number' && Number.isFinite(raw.size)) {
-    out.size = Math.min(48, Math.max(10, raw.size));
+    out.size = Math.min(MAX_SIZE, Math.max(MIN_SIZE, raw.size));
   }
   if (raw.wrap === 'clip' || raw.wrap === 'wrap') out.wrap = raw.wrap;
   return Object.keys(out).length > 0 ? out : undefined;
@@ -185,6 +186,7 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
   if (raw.locked === true) item.locked = true;
   if (item.kind === 'note') {
     if (raw.mode === 'portal' || raw.mode === 'pad') item.mode = raw.mode;
+    if (raw.flow === true) item.flow = true;
     const face = sanitizeFace(raw.face);
     if (face) item.face = face;
     if (raw.sized === true) item.sized = true;
@@ -250,13 +252,9 @@ export function validateBoard(raw: unknown): Board | null {
     }
   }
 
-  const noteIds = new Set<Id>();
-  for (const item of Object.values(items)) {
-    if (item.kind === 'note') noteIds.add(item.id);
-  }
-  for (const entry of trash) {
-    if (entry.item.kind === 'note') noteIds.add(entry.item.id);
-  }
+  const kinds = new Map<Id, Item['kind']>();
+  for (const item of Object.values(items)) kinds.set(item.id, item.kind);
+  for (const entry of trash) kinds.set(entry.item.id, entry.item.kind);
 
   const links: Link[] = [];
   if (raw.links !== undefined) {
@@ -267,11 +265,18 @@ export function validateBoard(raw: unknown): Board | null {
       if (typeof entry.id !== 'string' || !entry.id) continue;
       if (typeof entry.a !== 'string' || typeof entry.b !== 'string') continue;
       if (entry.a === entry.b) continue;
-      if (!noteIds.has(entry.a) || !noteIds.has(entry.b)) continue;
-      const pairKey = entry.a < entry.b ? `${entry.a}\0${entry.b}` : `${entry.b}\0${entry.a}`;
+      // Strings join two notes; flow arrows join two buckets.
+      const flow = entry.flow === true;
+      const want = flow ? 'bucket' : 'note';
+      if (kinds.get(entry.a) !== want || kinds.get(entry.b) !== want) continue;
+      const pairKey = flow
+        ? `flow\0${entry.a}\0${entry.b}`
+        : entry.a < entry.b
+          ? `${entry.a}\0${entry.b}`
+          : `${entry.b}\0${entry.a}`;
       if (seenPairs.has(pairKey)) continue;
       seenPairs.add(pairKey);
-      links.push({ id: entry.id, a: entry.a, b: entry.b });
+      links.push(flow ? { id: entry.id, a: entry.a, b: entry.b, flow: true } : { id: entry.id, a: entry.a, b: entry.b });
     }
   }
 

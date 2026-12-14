@@ -7,6 +7,14 @@ The app is live at `https://trentbredahl-sudo.github.io/TrentNotes/` and syncing
 - Owner: open the app on the phone, check the Projects board arrives and switching boards works; later connect the PC.
 - Not verified: real GitHub with several boards, and phone touch on the checkboxes.
 
+## Sort, reorder, flow, grid size (done, checked in browser on 2026-12-14)
+- `src/board/arrange.ts` (pure, tested): Sort gives a bucket's cards one size in an even grid that fills it, in reading order. Reorder sorts, then shows the slots (`.slot` inside the bucket); a dragged card lands in the nearest slot, swapping or filling an empty one. Done, Escape or a tap on the empty canvas ends it.
+- Flow: buckets have a knot on their right edge; dragging it to another bucket makes a `Link` with `flow: true`, drawn as a bowed arrow. A card with `flow: true` (Format panel, Flow card) shows a Next tab while its bucket has an arrow out; Next moves it into the bucket the first arrow points to. Arrows can loop back.
+- Text size goes down to 1 (`MIN_SIZE` in `face.ts`). Grid size (Small 7, Medium 14, Large 28) lives in `src/board/grid.ts`, set from Tools and saved in the UI settings; dots, snapping, pushes and Fit to text follow it.
+- Portals have a soft purple inner edge (`--portal-hue`). The motion stretch is anchored on the leading edge, so only the back and sides give.
+- Speed: one reduced-motion query instead of one per note per frame; `descendantsOf` and settle index children in one pass (a big bucket's walk went from 12.35 ms to 0.07 ms on the stress board); dots far from movers skip the ripple maths.
+- Not verified: the motion on a phone (the browser pane drew no frames while hidden). The stress board never fully settles because its layout is deliberately tangled; real boards settle in about 0.1 ms.
+
 ## Bug board fixes (done, verified in browser on 2026-12-14)
 - New pads are centred, middle and wrapped. Fit to text (`fitSize` in `face.ts`, tested) measures font size, wrap and checkbox lines.
 - Calmer springs, a gentle bubble stretch (smoothed so snaps do not jolt it), less slosh inside a dragged bucket, and dots pushed only by top-level items.

@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { GRID, snapMove, snapResize, snapStep, snapValue } from '../src/board/snap';
+import { snapMove, snapResize, snapStep, snapValue } from '../src/board/snap';
+import { gridSize, setGridSize } from '../src/board/grid';
 
 describe('snap', () => {
   it('step doubles as zoom drops', () => {
-    expect(GRID).toBe(14);
+    expect(gridSize()).toBe(14);
     expect(snapStep(1)).toBe(14);
     expect(snapStep(0.5)).toBe(14);
     expect(snapStep(0.49)).toBe(28);
     expect(snapStep(0.24)).toBe(56);
+  });
+
+  it('follows the chosen grid size, and rejects odd sizes', () => {
+    setGridSize(7);
+    expect(snapStep(1)).toBe(7);
+    setGridSize(28);
+    expect(snapStep(1)).toBe(28);
+    setGridSize(13);
+    expect(gridSize()).toBe(14);
   });
 
   it('snaps to grid when no neighbours are in range', () => {

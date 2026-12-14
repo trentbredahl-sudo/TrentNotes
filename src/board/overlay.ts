@@ -14,6 +14,25 @@ export interface DrawnString {
   c: Pt;
   b: Pt;
   selected?: boolean;
+  arrow?: boolean; // a flow arrow: an arrowhead at b
+}
+
+/** Filled arrowhead at the end of a curve, pointing along the curve's last tangent (c to b). */
+function arrowHead(ctx: CanvasRenderingContext2D, cam: Camera, s: DrawnString): void {
+  const bx = s.b.x * cam.zoom + cam.x;
+  const by = s.b.y * cam.zoom + cam.y;
+  let dx = s.b.x - s.c.x;
+  let dy = s.b.y - s.c.y;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return;
+  dx /= len;
+  dy /= len;
+  const size = 10;
+  const half = 5;
+  ctx.moveTo(bx, by);
+  ctx.lineTo(bx - dx * size - dy * half, by - dy * size + dx * half);
+  ctx.lineTo(bx - dx * size + dy * half, by - dy * size - dx * half);
+  ctx.closePath();
 }
 
 export interface ReceptionDot {
@@ -81,6 +100,19 @@ export function drawOverlay(
       );
     }
     if (hasSelected) ctx.stroke();
+
+    // Arrowheads for flow arrows, in each one's own colour.
+    for (const selected of [false, true]) {
+      ctx.fillStyle = selected ? colors.accent : colors.string;
+      ctx.beginPath();
+      let any = false;
+      for (const s of strings) {
+        if (!s.arrow || Boolean(s.selected) !== selected) continue;
+        any = true;
+        arrowHead(ctx, cam, s);
+      }
+      if (any) ctx.fill();
+    }
     ctx.restore();
   }
 

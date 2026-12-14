@@ -1,7 +1,5 @@
 import { dotSpacing } from './dots';
 
-export const GRID = 14;
-
 export interface Box {
   x: number;
   y: number;

@@ -19,11 +19,20 @@ export function childrenOf(board: Board, parentId: Id | null): Item[] {
 }
 
 export function descendantsOf(board: Board, id: Id): Item[] {
+  // One pass to index children, then a walk: this runs on every pointer move of a drag, and
+  // calling childrenOf per bucket scanned the whole board once per level.
+  const kids = new Map<Id, Item[]>();
+  for (const i of Object.values(board.items)) {
+    if (i.parent === null) continue;
+    const list = kids.get(i.parent);
+    if (list) list.push(i);
+    else kids.set(i.parent, [i]);
+  }
   const out: Item[] = [];
   const stack = [id];
   while (stack.length) {
     const cur = stack.pop()!;
-    for (const c of childrenOf(board, cur)) {
+    for (const c of kids.get(cur) ?? []) {
       out.push(c);
       stack.push(c.id);
     }

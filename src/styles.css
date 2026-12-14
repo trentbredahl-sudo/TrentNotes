@@ -8,6 +8,7 @@
   --note: #3a4048;
   --note-border: #4d545e;
   --accent: #7cc4ff;
+  --portal-hue: rgba(170, 130, 255, 0.5); /* marks a portal: a card that opens into a page */
   --guide: rgba(160, 166, 175, 0.14);
   --guide-line: rgba(124, 196, 255, 0.55);
   --string: rgba(160, 166, 175, 0.7);
@@ -232,7 +233,7 @@ body {
   border-bottom-right-radius: 0;
 }
 
-.board .note .knot {
+.board .knot {
   display: none;
   position: absolute;
   left: 50%;
@@ -245,17 +246,24 @@ body {
   cursor: crosshair;
 }
 
-.board .note.selected .knot {
+/* A bucket's knot sits on its right edge: flow arrows usually run left to right. */
+.board .bucket > .knot {
+  left: 100%;
+  top: 50%;
+}
+
+.board .note.selected > .knot,
+.board .bucket.selected > .knot {
   display: flex;
 }
 
 /* With several items selected, only the primary keeps its resize handle, and no knots show. */
-.board.multi .note.selected .knot,
+.board.multi .selected > .knot,
 .board.multi .note.selected:not(.primary) .handle {
   display: none;
 }
 
-.board .note .knot::after {
+.board .knot::after {
   content: '';
   width: calc(var(--hair) * 12);
   height: calc(var(--hair) * 12);
@@ -279,17 +287,20 @@ body {
 }
 
 .board .note.portal {
+  --portal-glow: inset 0 0 calc(var(--hair) * 14) calc(var(--hair) * 2) var(--portal-hue);
   box-shadow:
     inset 0 0 0 var(--hair) var(--note-ring),
     inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
-    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring);
+    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring),
+    var(--portal-glow);
 }
 
 .board .note.portal.selected {
   box-shadow:
     inset 0 0 0 calc(var(--hair) * 2) var(--accent),
     inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
-    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring);
+    inset 0 0 0 calc(var(--hair) * 6) var(--note-ring),
+    var(--portal-glow);
 }
 
 .board .note.portal.held {
@@ -297,6 +308,7 @@ body {
     inset 0 0 0 var(--hair) var(--note-ring),
     inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
     inset 0 0 0 calc(var(--hair) * 6) var(--note-ring),
+    var(--portal-glow),
     0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
@@ -305,6 +317,7 @@ body {
     inset 0 0 0 calc(var(--hair) * 2) var(--accent),
     inset 0 0 0 calc(var(--hair) * 5) var(--note-bg),
     inset 0 0 0 calc(var(--hair) * 6) var(--note-ring),
+    var(--portal-glow),
     0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
@@ -395,6 +408,57 @@ body {
 .board.lock-all .note,
 .board.lock-all .bucket-title {
   cursor: default;
+}
+
+/* Reorder: the sorted grid's slots, so empty ones can be seen and dropped into. */
+.board .bucket > .slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: calc(var(--hair) * 1.5) dashed var(--text-dim);
+  border-radius: var(--radius);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Flow cards: a Next tab on the bottom edge, only while the bucket has a flow arrow out. */
+.board .note .flow-next {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  height: 22px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--bar);
+  border: var(--hair) solid var(--accent);
+  border-radius: 11px;
+  cursor: pointer;
+  z-index: 1;
+}
+
+/* A bigger invisible hit area than the visible tab, for fingers. */
+.board .note .flow-next::before {
+  content: '';
+  position: absolute;
+  inset: -11px -8px;
+}
+
+.board .note.flow.has-next .flow-next {
+  display: block;
+}
+
+.board .note .flow-next:hover {
+  background: var(--note);
+}
+
+.board .note .flow-next:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* A small dashed ring tells a locked item apart. */
