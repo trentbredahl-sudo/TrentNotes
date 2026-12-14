@@ -14,8 +14,9 @@
 //
 // <board> is a board id or name. <card> is a card title (exact, else a unique part of it).
 // Options: --data <dir> (default C:/GeneralProjects/TrentNotesData), --no-push (save and commit only),
-// --user-approved (needed to move a card into Done or Fixed: only the owner signs work off).
-// Every write pulls first, then commits and pushes one commit.
+// --no-pull (skip pulling before list/show), --user-approved (needed to move a card into Done or Fixed:
+// only the owner signs work off).
+// Reads pull first (warning and falling back to local if offline); every write pulls, commits and pushes one commit.
 
 import { registerHooks } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -55,6 +56,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--no-push') opts.noPush = true;
+    else if (a === '--no-pull') opts.noPull = true;
     else if (a === '--user-approved') opts.approved = true;
     else if (a === '--data') opts.data = argv[++i];
     else if (a === '--goal') opts.goal = argv[++i];
@@ -125,6 +127,15 @@ function pull() {
   git('pull', '--ff-only', '-q');
 }
 
+function pullSoft() {
+  if (opts.noPull) return;
+  try {
+    pull();
+  } catch {
+    console.error('Warning: could not pull TrentNotesData (offline?); showing local copy.');
+  }
+}
+
 function save(message) {
   git('add', '-A');
   if (git('status', '--porcelain') === '') {
@@ -142,11 +153,13 @@ function save(message) {
 const [cmd, ...rest] = pos;
 switch (cmd) {
   case 'list': {
+    pullSoft();
     for (const m of liveBoards(readIndex())) console.log(`${m.id}\t${m.name}`);
     break;
   }
   case 'show': {
     if (rest.length < 1) fail('show <board>');
+    pullSoft();
     process.stdout.write(boardToMarkdown(readBoard(boardId(rest[0]))));
     break;
   }
