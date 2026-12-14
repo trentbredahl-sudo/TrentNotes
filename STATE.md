@@ -4,7 +4,11 @@
 Plan 4 (Chunks A and B, ending at Stop 2) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to test colours, see-through fills, double-tap canvas capture, phone layout, and Duplicate on PC and phone.
 
 ## Next
-After the owner tests Plan 4 on PC and phone, plan Plan 5 (multi-select, drag text out of pads, and Google Drive / LLM sync).
+Plan 5 is written and ready for a fresh session:
+- `PLAN-5.md` (index)
+- `PLAN-5A.md` (Chunk A: multi-select, pad text drag-out, hide hold-menu header, mobile top-bar Enter fix)
+- `PLAN-5B.md` (Chunk B: Google Drive for Desktop live sync server for PC and phone, plus validated LLM CLI helper)
+Start the next session with `PLAN-5A.md` after the owner finishes testing Plan 4 on PC and phone.
 
 ## Plan 4, Chunk B (done, verified in browser on 2026-12-13)
 - B1: Added `Tint` type and optional `color` and `clear` fields on `Item` in `src/board/types.ts`, added pure `src/board/tints.ts`, validated both fields in `src/board/storage.ts`, and added round-trip validation tests in `tests/storage.test.ts`.
