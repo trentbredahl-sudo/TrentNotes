@@ -292,6 +292,76 @@ describe('storage.validateBoard', () => {
     ).toBeNull();
   });
 
+  it('keeps valid tint color and clear: true on notes and buckets, drops invalid values, and survives round trip', () => {
+    const raw = {
+      version: 3,
+      items: {
+        b1: {
+          id: 'b1',
+          kind: 'bucket',
+          title: 'Work',
+          parent: null,
+          x: 0,
+          y: 0,
+          w: 200,
+          h: 150,
+          color: 'dusk',
+          clear: true,
+        },
+        n1: {
+          id: 'n1',
+          kind: 'note',
+          title: 'Valid',
+          parent: 'b1',
+          x: 14,
+          y: 42,
+          w: 98,
+          h: 42,
+          color: 'rose',
+          clear: true,
+        },
+        n2: {
+          id: 'n2',
+          kind: 'note',
+          title: 'Invalid color',
+          parent: null,
+          x: 0,
+          y: 200,
+          w: 98,
+          h: 42,
+          color: 'neon-pink',
+          clear: false,
+        },
+        n3: {
+          id: 'n3',
+          kind: 'note',
+          title: 'Invalid clear',
+          parent: null,
+          x: 120,
+          y: 200,
+          w: 98,
+          h: 42,
+          color: 'sage',
+          clear: 'yes',
+        },
+      },
+      trash: [],
+      links: [],
+      lists: [],
+    };
+    const res = validateBoard(raw);
+    expect(res).not.toBeNull();
+    expect(res!.items.b1.color).toBe('dusk');
+    expect(res!.items.b1.clear).toBe(true);
+    expect(res!.items.n1.color).toBe('rose');
+    expect(res!.items.n1.clear).toBe(true);
+    expect(res!.items.n2.color).toBeUndefined();
+    expect(res!.items.n2.clear).toBeUndefined();
+    expect(res!.items.n3.color).toBe('sage');
+    expect(res!.items.n3.clear).toBeUndefined();
+    expect(validateBoard(JSON.parse(JSON.stringify(res)))).toEqual(res);
+  });
+
   it('repairs a dangling parent and a parent loop to null', () => {
     const raw = {
       version: 1,

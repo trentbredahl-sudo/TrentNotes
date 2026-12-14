@@ -1,5 +1,7 @@
 export type Id = string;
 
+export type Tint = 'slate' | 'sage' | 'moss' | 'sand' | 'clay' | 'rose' | 'plum' | 'dusk';
+
 export interface Face {
   shape: 'rect' | 'round';
   halign: 'left' | 'center' | 'right';
@@ -44,6 +46,8 @@ export interface Item {
   face?: Partial<Face>; // notes only; missing fields use the default
   sized?: boolean; // notes only; true once resized by hand
   doc?: Block[]; // notes only; shown for portals
+  color?: Tint; // notes and buckets; missing means default colour
+  clear?: true; // notes and buckets; present means see-through fill
 }
 
 export interface TrashEntry {
