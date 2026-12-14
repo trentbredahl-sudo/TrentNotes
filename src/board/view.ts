@@ -91,6 +91,8 @@ export interface View {
   fitAll(insets?: Insets): void;
   /** Springs the camera so one item fills the view. */
   zoomTo(id: Id, insets?: Insets): void;
+  /** Slides the camera so one item is visible inside insets, keeping zoom if it fits. */
+  reveal(id: Id, insets?: Insets): void;
   setTitle(id: Id, title: string, tag?: string): void;
   setDoc(id: Id, doc: Block[], tag?: string): void;
   setFace(id: Id, patch: Partial<Face>, tag?: string): void;
@@ -1031,6 +1033,31 @@ export function createView(
     zoomTo(id, insets) {
       const i = board.items[id];
       if (i) flyTo({ x: i.x, y: i.y, w: i.w, h: i.h }, insets);
+    },
+    reveal(id, insets) {
+      const i = board.items[id];
+      if (!i) return;
+      const pad = 24;
+      const left = (insets?.left ?? 0) + pad;
+      const right = width - (insets?.right ?? 0) - pad;
+      const top = (insets?.top ?? 0) + pad;
+      const bottom = height - (insets?.bottom ?? 0) - pad;
+      const availW = Math.max(40, right - left);
+      const availH = Math.max(40, bottom - top);
+      const sx1 = i.x * camera.zoom + camera.x;
+      const sy1 = i.y * camera.zoom + camera.y;
+      const sx2 = (i.x + i.w) * camera.zoom + camera.x;
+      const sy2 = (i.y + i.h) * camera.zoom + camera.y;
+      if (sx1 >= left && sx2 <= right && sy1 >= top && sy2 <= bottom) return;
+      if (i.w * camera.zoom <= availW && i.h * camera.zoom <= availH) {
+        const cx = (left + right) / 2;
+        const cy = (top + bottom) / 2;
+        const x = cx - (i.x + i.w / 2) * camera.zoom;
+        const y = cy - (i.y + i.h / 2) * camera.zoom;
+        fit = { x, y, zoom: camera.zoom, vx: 0, vy: 0, vz: 0 };
+      } else {
+        flyTo({ x: i.x, y: i.y, w: i.w, h: i.h }, insets);
+      }
     },
     setTitle(id, title, tag) {
       const item = board.items[id];

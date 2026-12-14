@@ -49,8 +49,12 @@
   let drawing = $state(false);
   let snapOn = $state(initialUi.snap);
   let addKind = $state<'portal' | 'pad'>(initialUi.kind);
-  let panelOpen = $state(initialUi.open);
+  let desktopPanelOpen = $state(initialUi.open);
+  let panelOpen = $state(isPhone() ? false : initialUi.open);
   let fontSize = $state(initialUi.fontSize);
+  let winWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+  let toolsOpen = $state(false);
+  let toolsEl = $state<HTMLDivElement | undefined>();
   let filter = $state('');
   let collapsed = $state(new Set<string>());
   let version = $state(0);
@@ -103,10 +107,35 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ open: panelOpen, fontSize, snap: snapOn, kind: addKind }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, kind: addKind }));
     } catch {
       // Ignore storage errors for UI prefs.
     }
+  });
+
+  function setPanelOpen(next: boolean) {
+    panelOpen = next;
+    if (!phone) desktopPanelOpen = next;
+  }
+
+  $effect(() => {
+    if (!toolsOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (toolsEl && !toolsEl.contains(e.target as Node)) toolsOpen = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        toolsOpen = false;
+      }
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
   });
 
   const rows = $derived.by(() => {
@@ -321,8 +350,13 @@
     const mq = window.matchMedia('(max-width: 700px)');
     const onMq = () => {
       phone = mq.matches;
+      if (phone) toolsOpen = false;
+    };
+    const onResize = () => {
+      winWidth = window.innerWidth;
     };
     mq.addEventListener('change', onMq);
+    window.addEventListener('resize', onResize);
     window.addEventListener('keydown', onWindowKey);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisChange);
@@ -330,6 +364,7 @@
     return () => {
       flushSave();
       mq.removeEventListener('change', onMq);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onWindowKey);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisChange);
@@ -343,7 +378,8 @@
     if (!title || !view) return;
     addKind = mode;
     const parent = target && view.board.items[target] ? target : null;
-    view.addNote(title, parent, mode);
+    const created = view.addNote(title, parent, mode);
+    view.reveal(created.id, insets());
     draft = '';
   }
 
@@ -413,7 +449,12 @@
     const item = view.board.items[id];
     if (!item || item.kind !== 'note' || item.mode === 'pad') return;
     openNoteId = id;
-    if (isPhone()) panelOpen = false;
+    if (isPhone()) {
+      panelOpen = false;
+    } else {
+      const right = Math.min(560, Math.round(winWidth * 0.5));
+      view.reveal(id, { ...insets(), right });
+    }
     view.setSelected(id);
   }
 
@@ -447,7 +488,11 @@
   }
 </script>
 
-<div class="shell" style:--bar-h="{barHeight}px">
+<div
+  class="shell"
+  style:--bar-h="{barHeight}px"
+  style:--right-inset="{!phone && openNoteData ? Math.min(560, Math.round(winWidth * 0.5)) : 0}px"
+>
   <div class="board" bind:this={boardEl}>
     <canvas class="dots" bind:this={canvasEl}></canvas>
   </div>
@@ -457,7 +502,7 @@
       class="sidebar-toggle"
       aria-expanded={panelOpen}
       aria-label={panelOpen ? 'Hide details' : 'Show details'}
-      onclick={() => (panelOpen = !panelOpen)}
+      onclick={() => setPanelOpen(!panelOpen)}
     >
       <span class="glyph" aria-hidden="true"></span>
     </button>
@@ -466,6 +511,7 @@
       <input
         id="new-note"
         type="text"
+        enterkeyhint="done"
         placeholder="Type a note, press Enter"
         autocomplete="off"
         bind:value={draft}
@@ -493,7 +539,7 @@
         disabled={!draft.trim()}
       >Pad</button>
     </div>
-    <div class="field">
+    <div class="field add-to-field">
       <label for="add-to">Add to</label>
       <select id="add-to" bind:value={target}>
         <option value="">Canvas (top level)</option>
@@ -503,25 +549,86 @@
       </select>
     </div>
   </form>
-  <div class="tools">
-    <button
-      type="button"
-      class="toggle"
-      aria-pressed={formatOpen}
-      disabled={!selectedNote}
-      onclick={() => (formatOpen = !formatOpen)}
-    >Format</button>
-    <button
-      type="button"
-      class="toggle"
-      aria-pressed={snapOn}
-      onclick={() => {
-        snapOn = !snapOn;
-        view?.setSnap(snapOn);
-      }}
-    >Snap</button>
-    <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
-    <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
+  <div class="tools" class:phone-tools={phone} bind:this={toolsEl}>
+    {#if phone}
+      {#if toolsOpen}
+        <div class="tools-popover" role="region" aria-label="Canvas tools">
+          <button
+            type="button"
+            disabled={!canRedo}
+            onclick={() => {
+              doRedo();
+              toolsOpen = false;
+            }}
+          >Redo</button>
+          <button
+            type="button"
+            class="toggle"
+            aria-pressed={formatOpen}
+            disabled={!selectedNote}
+            onclick={() => {
+              formatOpen = !formatOpen;
+              toolsOpen = false;
+            }}
+          >Format</button>
+          <button
+            type="button"
+            class="toggle"
+            aria-pressed={snapOn}
+            onclick={() => {
+              snapOn = !snapOn;
+              view?.setSnap(snapOn);
+            }}
+          >Snap</button>
+          <button
+            type="button"
+            class="toggle"
+            aria-pressed={drawing}
+            onclick={() => {
+              view?.setDrawMode(!drawing);
+              toolsOpen = false;
+            }}
+          >Draw bucket</button>
+          <button
+            type="button"
+            onclick={() => {
+              view?.fitAll(insets());
+              toolsOpen = false;
+            }}
+          >Fit all</button>
+        </div>
+      {/if}
+      <div class="tools-row">
+        <button type="button" disabled={!canUndo} onclick={doUndo}>Undo</button>
+        <button
+          type="button"
+          class="toggle"
+          aria-expanded={toolsOpen}
+          onclick={() => (toolsOpen = !toolsOpen)}
+        >Tools</button>
+      </div>
+    {:else}
+      <button type="button" disabled={!canUndo} onclick={doUndo}>Undo</button>
+      <button type="button" disabled={!canRedo} onclick={doRedo}>Redo</button>
+      <button
+        type="button"
+        class="toggle"
+        aria-pressed={formatOpen}
+        disabled={!selectedNote}
+        onclick={() => (formatOpen = !formatOpen)}
+      >Format</button>
+      <button
+        type="button"
+        class="toggle"
+        aria-pressed={snapOn}
+        onclick={() => {
+          snapOn = !snapOn;
+          view?.setSnap(snapOn);
+        }}
+      >Snap</button>
+      <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
+      <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
+    {/if}
   </div>
   <Sidebar
     open={panelOpen}
@@ -812,7 +919,8 @@
   }
 
   .sidebar-toggle[aria-expanded='true'],
-  .tools .toggle[aria-pressed='true'] {
+  .tools .toggle[aria-pressed='true'],
+  .tools .toggle[aria-expanded='true'] {
     border-color: var(--accent);
     color: var(--accent);
     font-weight: 600;
@@ -839,20 +947,43 @@
 
   .tools {
     position: absolute;
-    right: calc(12px + env(safe-area-inset-right, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px) + var(--right-inset, 0px));
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
+    align-items: flex-end;
     gap: 8px;
     z-index: 15;
+    transition: right 180ms ease-out;
+  }
+
+  .tools-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .tools-popover {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: var(--bar);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .tools-popover button {
+    width: 100%;
+    text-align: left;
   }
 
   .notice {
     position: fixed;
-    left: 50%;
+    left: calc(50% - var(--right-inset, 0px) / 2);
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
-    max-width: min(520px, calc(100vw - 24px));
+    max-width: min(520px, calc(100vw - var(--right-inset, 0px) - 24px));
     display: flex;
     align-items: center;
     gap: 12px;
@@ -863,6 +994,7 @@
     border-radius: var(--radius);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     z-index: 45;
+    transition: left 180ms ease-out;
   }
 
   .notice button {
@@ -904,16 +1036,23 @@
 
   @media (max-width: 700px) {
     .topbar {
-      gap: 6px;
-      padding: 8px 8px;
+      gap: 4px;
+      padding: 8px 6px;
     }
 
     .topbar .field {
-      gap: 6px;
+      gap: 4px;
+    }
+
+    .topbar input {
+      min-width: 130px;
+      padding: 0 8px;
     }
 
     .topbar .add-btn {
-      padding: 0 9px;
+      min-width: 44px;
+      padding: 0 7px;
+      font-size: 14px;
     }
 
     .topbar label {
@@ -924,9 +1063,25 @@
       clip-path: inset(50%);
     }
 
+    .topbar .add-to-field {
+      flex: 0 1 96px;
+      min-width: 56px;
+      max-width: 96px;
+    }
+
     .topbar select {
-      max-width: 82px;
-      width: 82px;
+      width: 100%;
+      max-width: 96px;
+      min-width: 0;
+      padding: 0 4px;
+      text-overflow: ellipsis;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tools,
+    .notice {
+      transition: none;
     }
   }
 </style>

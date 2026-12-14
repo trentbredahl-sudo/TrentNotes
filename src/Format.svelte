@@ -160,11 +160,12 @@
 <style>
   .format {
     position: fixed;
-    left: 50%;
+    left: calc(50% - var(--right-inset, 0px) / 2);
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
-    max-width: calc(100vw - 16px);
+    max-width: calc(100vw - var(--right-inset, 0px) - 16px);
     padding: 10px 12px;
+    transition: left 180ms ease-out;
     background: var(--bar);
     border: 1px solid var(--note-border);
     border-radius: var(--radius);
@@ -356,6 +357,12 @@
 
     .seg label {
       padding: 0 10px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .format {
+      transition: none;
     }
   }
 </style>
