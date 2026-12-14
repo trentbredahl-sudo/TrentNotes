@@ -1,11 +1,19 @@
 # STATE
 
 ## Now
-Plan 5 is complete (Chunk A tested by the owner, Chunk B built and verified in Chrome). Stopping at Stop 2. The history was rewritten to the no-reply email. Force-push is blocked by policy, so the clean history was pushed normally to a new public repo, `TrentNotes`, instead. The old private `TrentNotesApp` repo was left untouched.
+The app is live at `https://trentbredahl-sudo.github.io/TrentNotes/` and syncing on the owner's phone. Added on 2026-12-13: several boards and tappable pad checkboxes (below). A "Projects" board (one bucket per GeneralProjects repo, Features and Bugs inside) was written straight into the data repo; the owner checks it on the phone.
 
 ## Next
-- Owner: on `TrentNotes`, set Settings, Pages, Source to GitHub Actions (then re-run the Pages workflow if the first run failed), connect sync at `https://trentbredahl-sudo.github.io/TrentNotes/` on PC then phone, install on the phone.
-- Owner tests real GitHub sync between PC and phone (see "Not verified" below).
+- Owner: open the app on the phone, check the Projects board arrives and switching boards works; later connect the PC.
+- Not verified: real GitHub with several boards, and phone touch on the checkboxes.
+
+## Boards and pad checkboxes (done, verified in browser on 2026-12-13)
+- `src/board/boards.ts` (pure, tested): the board list (`BoardMeta`), merge by newest `updated` per board, file names (`board.json` for `main`, `boards/<id>.json` and `.md` for others). Storage keys per board in `storage.ts` (`main` keeps the old keys); `tna.boards` is the list, `tna.boards.open` the open board.
+- `src/sync/controller.ts` syncs `boards.json` (merged, never a conflict) and then every board, the open one first; conflicts name the board; backups go to `conflicts/<id>-...`. Old saved sync state is read with `readSaved`.
+- `BoardPicker.svelte` at the top of the sidebar: switch, New, Rename, Delete (to the Recycle bin, which lists deleted boards with Restore). Switching clears undo and keeps each board's camera.
+- `src/board/checks.ts`: pad lines starting `[ ]` / `[x]` (optionally after `- `) draw a `.pad-check` box (`data-part="check"`); a tap calls `view.toggleCheck` (one undo step). Markdown writes them as `- [ ]`.
+- The Projects board was made by a throwaway script from each project's STATE, BugList and FeatureList on 2026-12-13; it is data, not code, and is not kept in this repo.
+- Verified: 111 tests, check 0/0, build; in Chrome at 1280x800 and 375x812: create, tick (saved, undo enabled), switch and reload, delete to bin and restore, and against a pretend GitHub: both boards upload with `boards.json`, a board added "from the phone" arrives with its name.
 
 ## Plan 5, Chunk B (done, verified in browser on 2026-12-13)
 - B1: Rewrote all 59 commits on `main` so author and committer use `255630351+trentbredahl-sudo@users.noreply.github.com` (no file content changed; the old history is kept locally at `refs/original/refs/heads/main` and in the `old-private` remote). Set it as this repo's local `user.email`. Searched the tree and history for emails and token strings: none.
