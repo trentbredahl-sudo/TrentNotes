@@ -1,16 +1,18 @@
-// Keeps this device's board in step with board.json in the owner's private GitHub data repo.
+// Keeps this device's boards in step with the owner's private GitHub data repo.
+// Files: boards.json (the board list), board.json (the first board), boards/<id>.json (the others),
+// plus a readable state.md / boards/<id>.md next to each.
 // Rules: never overwrite unsynced work without asking; the copy that loses a conflict is backed up first.
 import type { Board } from '../board/types';
 import { validateBoard } from '../board/storage';
 import { boardToMarkdown } from '../board/markdown';
 import { decide, hashText, isSeedLike, parseRepo } from '../board/sync';
+import { boardFile, MAIN_ID, mergeIndex, sameIndex, stateFile, validateIndex, type BoardMeta } from '../board/boards';
 import { GitHubError, type RemoteFile, type RepoClient } from './github';
 
 export const SYNC_KEY = 'tna.sync';
 export const TOKEN_KEY = 'tna.sync.token';
 
-const BOARD_FILE = 'board.json';
-const STATE_FILE = 'state.md';
+const INDEX_FILE = 'boards.json';
 const QUIET_MS = 15_000; // push after this long without changes
 const MAX_WAIT_MS = 60_000; // push at least this often while changing
 const POLL_MS = 60_000; // look for the other device's edits this often while visible
@@ -25,11 +27,16 @@ export interface SyncState {
   message: string | null;
 }
 
-export interface Saved {
-  repo: string;
+export interface BoardSync {
   sha: string | null;
   baseHash: string | null;
   stateSha: string | null;
+}
+
+export interface Saved {
+  repo: string;
+  boards: Record<string, BoardSync>;
+  indexSha: string | null;
   lastSyncAt: number | null;
 }
 
@@ -41,10 +48,15 @@ export interface SyncStore {
 }
 
 export interface SyncHost {
-  getBoard(): Board;
-  /** Replaces the board with the GitHub copy (and clears undo, which no longer applies). */
-  applyRemote(board: Board): void;
-  /** True while something is held, being edited or typed in. A pull waits. */
+  getIndex(): BoardMeta[];
+  setIndex(list: BoardMeta[]): void;
+  /** The board shown on screen. Only it can be busy. */
+  openId(): string;
+  /** This device's copy of a board, or null when it has none. */
+  getBoard(id: string): Board | null;
+  /** Replaces a board with the GitHub copy (the open one also loses its undo steps). */
+  applyRemote(id: string, board: Board): void;
+  /** True while something on the open board is held, being edited or typed in. A pull to it waits. */
   isBusy(): boolean;
   isVisible(): boolean;
   device(): string;
@@ -55,7 +67,7 @@ export interface SyncController {
   connect(repo: string, token: string): Promise<string | null>;
   forget(): void;
   syncNow(): Promise<void>;
-  /** The board changed: push soon. */
+  /** A board or the board list changed: push soon. */
   changed(): void;
   /** The page is being hidden: push now if needed. */
   flush(): void;
@@ -65,21 +77,37 @@ export interface SyncController {
   state(): SyncState;
 }
 
+const emptySync = (): BoardSync => ({ sha: null, baseHash: null, stateSha: null });
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** Reads saved sync state, including the single-board shape used before boards existed. */
+export function readSaved(raw: unknown): Saved | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  if (typeof p.repo !== 'string') return null;
+  const boards: Record<string, BoardSync> = {};
+  if (p.boards && typeof p.boards === 'object') {
+    for (const [id, v] of Object.entries(p.boards as Record<string, unknown>)) {
+      const b = (v ?? {}) as Record<string, unknown>;
+      boards[id] = { sha: str(b.sha), baseHash: str(b.baseHash), stateSha: str(b.stateSha) };
+    }
+  } else if ('sha' in p) {
+    boards[MAIN_ID] = { sha: str(p.sha), baseHash: str(p.baseHash), stateSha: str(p.stateSha) };
+  }
+  return {
+    repo: p.repo,
+    boards,
+    indexSha: str(p.indexSha),
+    lastSyncAt: typeof p.lastSyncAt === 'number' ? p.lastSyncAt : null,
+  };
+}
+
 export function localStore(): SyncStore {
   return {
     load() {
       try {
         const raw = localStorage.getItem(SYNC_KEY);
-        if (!raw) return null;
-        const p = JSON.parse(raw) as Partial<Saved>;
-        if (typeof p.repo !== 'string') return null;
-        return {
-          repo: p.repo,
-          sha: typeof p.sha === 'string' ? p.sha : null,
-          baseHash: typeof p.baseHash === 'string' ? p.baseHash : null,
-          stateSha: typeof p.stateSha === 'string' ? p.stateSha : null,
-          lastSyncAt: typeof p.lastSyncAt === 'number' ? p.lastSyncAt : null,
-        };
+        return raw ? readSaved(JSON.parse(raw)) : null;
       } catch {
         return null;
       }
@@ -128,6 +156,9 @@ function messageFor(err: unknown): { phase: SyncPhase; message: string } {
   return { phase: 'error', message: 'Sync failed unexpectedly. It tries again in a minute.' };
 }
 
+/** Thrown inside a cycle when GitHub kept changing under us. */
+class Stale extends Error {}
+
 export function createSyncController(opts: {
   host: SyncHost;
   store: SyncStore;
@@ -140,7 +171,7 @@ export function createSyncController(opts: {
   let saved = store.load();
   let client: RepoClient | null = null;
   let current: SyncState = { phase: 'off', repo: null, lastSyncAt: null, message: null };
-  let pending: RemoteFile | null = null; // the GitHub copy while a conflict waits for the owner
+  let pending: { id: string; remote: RemoteFile } | null = null; // waits for the owner to pick
   let running: Promise<void> | null = null;
   let again = false;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
@@ -164,38 +195,50 @@ export function createSyncController(opts: {
     return client !== null;
   }
 
-  async function writeState(json: string): Promise<void> {
+  function slot(id: string): BoardSync {
+    if (!saved) return emptySync();
+    return (saved.boards[id] ??= emptySync());
+  }
+
+  function nameOf(id: string): string {
+    return host.getIndex().find((m) => m.id === id)?.name ?? 'Untitled board';
+  }
+
+  async function writeState(id: string, json: string): Promise<void> {
     if (!client || !saved) return;
+    const s = slot(id);
     const md = boardToMarkdown(JSON.parse(json) as Board);
-    const msg = `state.md from ${host.device()}`;
+    const msg = `${stateFile(id)} from ${host.device()}`;
     try {
-      saved.stateSha = await client.write(STATE_FILE, md, saved.stateSha, msg);
+      s.stateSha = await client.write(stateFile(id), md, s.stateSha, msg);
     } catch (err) {
       if (!(err instanceof GitHubError) || err.kind !== 'conflict') throw err;
-      const live = await client.read(STATE_FILE);
-      saved.stateSha = await client.write(STATE_FILE, md, live?.sha ?? null, msg);
+      const live = await client.read(stateFile(id));
+      s.stateSha = await client.write(stateFile(id), md, live?.sha ?? null, msg);
     }
     persist();
   }
 
-  async function push(json: string, hash: string, sha: string | null): Promise<'done' | 'stale'> {
+  async function push(id: string, json: string, hash: string, sha: string | null): Promise<'done' | 'stale'> {
     if (!client || !saved) return 'done';
     set({ phase: 'saving', message: null });
+    const s = slot(id);
     try {
-      saved.sha = await client.write(BOARD_FILE, json, sha, `Board from ${host.device()}`);
+      s.sha = await client.write(boardFile(id), json, sha, `${nameOf(id)} from ${host.device()}`);
     } catch (err) {
       if (err instanceof GitHubError && err.kind === 'conflict') return 'stale';
       throw err;
     }
-    saved.baseHash = hash;
+    s.baseHash = hash;
     saved.lastSyncAt = now();
     persist();
-    await writeState(json);
+    await writeState(id, json);
     return 'done';
   }
 
-  function applyPull(remote: RemoteFile): boolean {
-    if (!saved) return false;
+  /** Returns false when the open board is busy and the pull must wait. */
+  function applyPull(id: string, remote: RemoteFile): boolean {
+    if (!saved) return true;
     let parsed: unknown;
     try {
       parsed = JSON.parse(remote.text);
@@ -204,60 +247,119 @@ export function createSyncController(opts: {
     }
     const board = validateBoard(parsed);
     if (!board) {
-      set({ phase: 'error', message: 'The board on GitHub could not be read. Nothing was changed here.' });
-      return false;
+      throw new Error(`unreadable:${id}`);
     }
-    host.applyRemote(board);
-    saved.sha = remote.sha;
-    saved.baseHash = hashText(JSON.stringify(host.getBoard()));
+    if (id === host.openId() && host.isBusy()) return false;
+    host.applyRemote(id, board);
+    const s = slot(id);
+    s.sha = remote.sha;
+    s.baseHash = hashText(JSON.stringify(host.getBoard(id)));
     saved.lastSyncAt = now();
     persist();
     return true;
   }
 
-  async function cycle(): Promise<void> {
-    if (!client || !saved || pending) return;
+  async function syncIndex(): Promise<void> {
+    if (!client || !saved) return;
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (current.phase !== 'saving') set({ phase: 'checking', message: null });
-      const remote = await client.read(BOARD_FILE);
-      const local = host.getBoard();
-      const json = JSON.stringify(local);
-      const hash = hashText(json);
-      const action = decide({
-        knownSha: saved.sha,
-        remoteSha: remote?.sha ?? null,
-        dirty: hash !== saved.baseHash,
-        localIsSeed: isSeedLike(local),
-      });
-      if (action === 'noop') {
-        saved.lastSyncAt = now();
+      const remote = await client.read(INDEX_FILE);
+      let remoteList: BoardMeta[] | null = null;
+      try {
+        remoteList = remote ? validateIndex(JSON.parse(remote.text)) : null;
+      } catch {
+        remoteList = null;
+      }
+      const local = host.getIndex();
+      const merged = mergeIndex(local, remoteList ?? []);
+      if (!sameIndex(merged, local)) host.setIndex(merged);
+      if (remote && remoteList && sameIndex(merged, remoteList)) {
+        saved.indexSha = remote.sha;
         persist();
-        set({ phase: 'idle', message: null });
         return;
       }
-      if (action === 'push') {
-        // Someone wrote between our read and write: look again once.
-        if ((await push(json, hash, remote?.sha ?? null)) === 'stale') continue;
-        set({ phase: 'idle', message: null });
+      try {
+        saved.indexSha = await client.write(
+          INDEX_FILE,
+          JSON.stringify({ boards: merged }, null, 2),
+          remote?.sha ?? null,
+          `Board list from ${host.device()}`,
+        );
+        persist();
         return;
-      }
-      if (action === 'pull' && remote) {
-        if (host.isBusy()) {
-          clearTimeout(retryTimer);
-          retryTimer = setTimeout(() => void run(), BUSY_RETRY_MS);
-          set({ phase: 'idle', message: null });
-          return;
-        }
-        if (applyPull(remote)) set({ phase: 'idle', message: null });
-        return;
-      }
-      if (action === 'conflict' && remote) {
-        pending = remote;
-        set({ phase: 'conflict', message: 'The board was changed on another device while this one had unsynced changes.' });
-        return;
+      } catch (err) {
+        if (!(err instanceof GitHubError) || err.kind !== 'conflict') throw err;
       }
     }
-    set({ phase: 'error', message: 'The board kept changing on GitHub. Sync tries again in a minute.' });
+    throw new Stale();
+  }
+
+  /** One board. Returns 'conflict' when the owner must choose, 'wait' when the open board is busy. */
+  async function syncBoard(id: string): Promise<'ok' | 'conflict' | 'wait'> {
+    if (!client || !saved) return 'ok';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const remote = await client.read(boardFile(id));
+      const local = host.getBoard(id);
+      if (!local) {
+        if (!remote) return 'ok';
+        return applyPull(id, remote) ? 'ok' : 'wait';
+      }
+      const json = JSON.stringify(local);
+      const hash = hashText(json);
+      const s = slot(id);
+      if (remote && remote.text === json) {
+        // Already the same on both sides (for example after reconnecting).
+        s.sha = remote.sha;
+        s.baseHash = hash;
+        persist();
+        return 'ok';
+      }
+      const action = decide({
+        knownSha: s.sha,
+        remoteSha: remote?.sha ?? null,
+        dirty: hash !== s.baseHash,
+        localIsSeed: id === MAIN_ID ? isSeedLike(local) : Object.keys(local.items).length === 0,
+      });
+      if (action === 'noop') return 'ok';
+      if (action === 'push') {
+        // Someone wrote between our read and write: look again once.
+        if ((await push(id, json, hash, remote?.sha ?? null)) === 'stale') continue;
+        return 'ok';
+      }
+      if (action === 'pull' && remote) return applyPull(id, remote) ? 'ok' : 'wait';
+      if (action === 'conflict' && remote) {
+        pending = { id, remote };
+        return 'conflict';
+      }
+    }
+    throw new Stale();
+  }
+
+  async function cycle(): Promise<void> {
+    if (!client || !saved || pending) return;
+    if (current.phase !== 'saving') set({ phase: 'checking', message: null });
+    await syncIndex();
+    // The open board first, then the rest (boards in the bin too, so a restore has them).
+    const open = host.openId();
+    const ids = [open, ...host.getIndex().map((m) => m.id).filter((id) => id !== open)];
+    let waiting = false;
+    for (const id of ids) {
+      const r = await syncBoard(id);
+      if (r === 'conflict') {
+        set({
+          phase: 'conflict',
+          message: `The board "${nameOf(id)}" was changed on another device while this one had unsynced changes.`,
+        });
+        return;
+      }
+      if (r === 'wait') waiting = true;
+    }
+    if (waiting) {
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => void run(), BUSY_RETRY_MS);
+    }
+    saved.lastSyncAt = now();
+    persist();
+    set({ phase: 'idle', message: null });
   }
 
   /** Runs one sync cycle at a time; a request during a run queues one more. */
@@ -273,7 +375,14 @@ export function createSyncController(opts: {
         try {
           await cycle();
         } catch (err) {
-          set(messageFor(err));
+          if (err instanceof Stale) {
+            set({ phase: 'error', message: 'The boards kept changing on GitHub. Sync tries again in a minute.' });
+          } else if (err instanceof Error && err.message.startsWith('unreadable:')) {
+            const id = err.message.slice('unreadable:'.length);
+            set({ phase: 'error', message: `The board "${nameOf(id)}" on GitHub could not be read. Nothing was changed here.` });
+          } else {
+            set(messageFor(err));
+          }
         }
       } while (again);
       running = null;
@@ -283,6 +392,10 @@ export function createSyncController(opts: {
 
   function stamp(): string {
     return new Date(now()).toISOString().replace(/[:.]/g, '-');
+  }
+
+  function backupName(id: string, who: string): string {
+    return `conflicts/${id === MAIN_ID ? 'board' : id}-${stamp()}-${who}.json`;
   }
 
   if (saved && openClient()) set({ phase: 'idle', message: null });
@@ -303,7 +416,7 @@ export function createSyncController(opts: {
       }
       const name = `${repo.owner}/${repo.name}`;
       if (!saved || saved.repo.toLowerCase() !== name.toLowerCase()) {
-        saved = { repo: name, sha: null, baseHash: null, stateSha: null, lastSyncAt: null };
+        saved = { repo: name, boards: {}, indexSha: null, lastSyncAt: null };
       }
       persist();
       store.saveToken(t);
@@ -347,25 +460,26 @@ export function createSyncController(opts: {
 
     async resolve(keep) {
       if (!client || !saved || !pending) return;
-      const remote = pending;
-      const local = host.getBoard();
+      const { id, remote } = pending;
+      const local = host.getBoard(id);
       const json = JSON.stringify(local);
       set({ phase: 'saving', message: null });
       try {
         if (keep === 'theirs') {
           // Back up this device's board, then take the GitHub copy.
-          await client.write(`conflicts/board-${stamp()}-${host.device()}.json`, json, null, 'Backup before sync');
+          await client.write(backupName(id, host.device()), json, null, 'Backup before sync');
           pending = null;
-          if (applyPull(remote)) set({ phase: 'idle', message: null });
+          applyPull(id, remote);
         } else {
           // Back up the GitHub copy, then write this device's board over it.
-          await client.write(`conflicts/board-${stamp()}-other.json`, remote.text, null, 'Backup before sync');
+          await client.write(backupName(id, 'other'), remote.text, null, 'Backup before sync');
           pending = null;
-          if ((await push(json, hashText(json), remote.sha)) === 'stale') await run();
-          else set({ phase: 'idle', message: null });
+          await push(id, json, hashText(json), remote.sha);
         }
+        // Carry on with any other boards (and any stale write) in a normal cycle.
+        await run();
       } catch (err) {
-        pending = remote;
+        pending = { id, remote };
         const m = messageFor(err);
         set({ phase: 'conflict', message: `${m.message} Nothing was changed.` });
       }

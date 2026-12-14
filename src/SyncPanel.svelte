@@ -26,7 +26,7 @@
   const statusText = $derived.by(() => {
     switch (status.phase) {
       case 'off':
-        return 'Not set up. This board is saved on this device only.';
+        return 'Not set up. Boards are saved on this device only.';
       case 'checking':
         return 'Checking GitHub...';
       case 'saving':

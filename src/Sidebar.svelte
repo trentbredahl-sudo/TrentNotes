@@ -3,7 +3,9 @@
   import type { OptionList } from './board/types';
   import Settings from './Settings.svelte';
   import SyncPanel from './SyncPanel.svelte';
+  import BoardPicker from './BoardPicker.svelte';
   import type { SyncState } from './sync/controller';
+  import type { BoardMeta } from './board/boards';
 
   export interface TrashView {
     index: number;
@@ -49,6 +51,15 @@
       onSyncNow: () => void;
       onForget: () => void;
     };
+    boards: {
+      list: BoardMeta[]; // all, including ones in the bin
+      openId: string;
+      onSwitch: (id: string) => void;
+      onCreate: (name: string) => void;
+      onRename: (id: string, name: string) => void;
+      onDelete: (id: string) => void;
+      onRestore: (id: string) => void;
+    };
   }
 
   let {
@@ -84,7 +95,13 @@
     onFont,
     onMenu,
     sync,
+    boards,
   }: Props = $props();
+
+  const liveBoards = $derived(boards.list.filter((b) => b.deletedAt === undefined));
+  const binBoards = $derived(
+    boards.list.filter((b) => b.deletedAt !== undefined).sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0)),
+  );
 
   const HOLD_MS = 500;
   const DOUBLE_MS = 350;
@@ -176,6 +193,14 @@
     <button type="button" onclick={onRedo} disabled={!canRedo}>Redo</button>
   </div>
   {#if tab === 'tree'}
+    <BoardPicker
+      boards={liveBoards}
+      openId={boards.openId}
+      onSwitch={boards.onSwitch}
+      onCreate={boards.onCreate}
+      onRename={boards.onRename}
+      onDelete={boards.onDelete}
+    />
     <div class="sidebar-head">
       <label class="sr-only" for="tree-filter">Filter</label>
       <input
@@ -261,7 +286,7 @@
     <div class="sidebar-foot">
       <div class="nav-switches">
         <button type="button" class="bin-trigger" onclick={() => { tab = 'bin'; confirmEmpty = false; }}>
-          Recycle bin ({trash.length})
+          Recycle bin ({trash.length + binBoards.length})
         </button>
         <button type="button" class="bin-trigger" onclick={() => { tab = 'settings'; }}>
           Settings
@@ -314,8 +339,23 @@
           <button type="button" onclick={() => onRestore(entry.index)}>Restore</button>
         </div>
       {:else}
-        <p class="empty">The bin is empty. Deleted notes and buckets show up here.</p>
+        <p class="empty">No deleted notes or buckets on this board.</p>
       {/each}
+      {#if binBoards.length}
+        <h3 class="bin-section">Deleted boards</h3>
+        {#each binBoards as b (b.id)}
+          <div class="bin-row">
+            <div class="bin-info">
+              <div class="bin-title">{b.name}</div>
+              <div class="bin-where">Whole board</div>
+            </div>
+            <button type="button" onclick={() => {
+              tab = 'tree';
+              boards.onRestore(b.id);
+            }}>Restore</button>
+          </div>
+        {/each}
+      {/if}
     </div>
   {:else}
     <div class="bin-head">
@@ -689,6 +729,13 @@
     flex: 1;
     overflow: auto;
     padding: 4px 0;
+  }
+
+  .bin-section {
+    margin: 14px 10px 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
   }
 
   .bin-row {

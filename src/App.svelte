@@ -4,7 +4,20 @@
   import { attachInput } from './board/input';
   import { labelOf, pathOf } from './board/model';
   import { ancestorIds, bucketOptions, buildRows } from './board/tree';
-  import { loadBoard, loadCamera, saveBoard, saveCamera, UI_KEY, validateBoard } from './board/storage';
+  import {
+    loadBoard,
+    loadCamera,
+    loadIndex,
+    loadOpenId,
+    readStoredBoard,
+    saveBoard,
+    saveCamera,
+    saveIndex,
+    saveOpenId,
+    UI_KEY,
+    validateBoard,
+  } from './board/storage';
+  import { liveBoards, MAIN_ID, newBoardId, sortIndex, type BoardMeta } from './board/boards';
   import { stressBoard } from './board/stress';
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
@@ -91,6 +104,77 @@
   let sync: SyncController | null = null;
   let syncState = $state<SyncState>({ phase: 'off', repo: null, lastSyncAt: null, message: null });
   let resolving = $state(false);
+  const startIndex = loadIndex();
+  let boardIndex = $state.raw<BoardMeta[]>(startIndex);
+  let openBoardId = $state(pickOpen(loadOpenId(), startIndex));
+
+  /** The board to show: the wanted one if it is live, else the first live board. */
+  function pickOpen(want: string, list: BoardMeta[]): string {
+    const live = liveBoards(list);
+    if (live.some((m) => m.id === want)) return want;
+    return live[0]?.id ?? MAIN_ID;
+  }
+
+  function setIndex(list: BoardMeta[], fromSync = false) {
+    let next = sortIndex(list);
+    // Never leave zero boards: bring the first board back.
+    if (liveBoards(next).length === 0) {
+      next = next.map((m) => (m.id === MAIN_ID ? { id: m.id, name: m.name, updated: Date.now() } : m));
+    }
+    boardIndex = next;
+    saveIndex(next);
+    if (!fromSync) sync?.changed();
+    const open = pickOpen(openBoardId, next);
+    if (open !== openBoardId) switchBoard(open);
+  }
+
+  function switchBoard(id: string) {
+    if (!view || id === openBoardId) return;
+    flushSave();
+    openNoteId = null;
+    menu = null;
+    formatOpen = false;
+    selectedLink = null;
+    filter = '';
+    view.setSelected(null);
+    openBoardId = id;
+    saveOpenId(id);
+    const loaded = loadBoard(id);
+    view.load(loaded.board);
+    // Undo steps belong to the board that was left.
+    history.clear();
+    syncHistory();
+    const cam = loadCamera(id);
+    if (cam) {
+      view.camera.x = cam.x;
+      view.camera.y = cam.y;
+      view.camera.zoom = cam.zoom;
+      view.cameraChanged();
+    } else {
+      view.fitAll(insets());
+    }
+    refresh();
+  }
+
+  function createBoard(name: string) {
+    const id = newBoardId(name, boardIndex);
+    setIndex([...boardIndex, { id, name, updated: Date.now() }]);
+    switchBoard(id);
+  }
+
+  function renameBoard(id: string, name: string) {
+    setIndex(boardIndex.map((m) => (m.id === id ? { ...m, name, updated: Date.now() } : m)));
+  }
+
+  function deleteBoard(id: string) {
+    const t = Date.now();
+    setIndex(boardIndex.map((m) => (m.id === id ? { ...m, updated: t, deletedAt: t } : m)));
+  }
+
+  function restoreBoard(id: string) {
+    setIndex(boardIndex.map((m) => (m.id === id ? { id: m.id, name: m.name, updated: Date.now() } : m)));
+    switchBoard(id);
+  }
 
   async function resolveConflict(keep: 'theirs' | 'mine') {
     if (!sync || resolving) return;
@@ -291,13 +375,13 @@
     if (!view || stressMode) return;
     if (dirtyBoard) {
       dirtyBoard = false;
-      if (!saveBoard(view.board)) {
+      if (!saveBoard(view.board, openBoardId)) {
         notice = 'Could not save. Browser storage is full or blocked.';
       }
     }
     if (dirtyCamera) {
       dirtyCamera = false;
-      saveCamera(view.camera);
+      saveCamera(view.camera, openBoardId);
     }
   }
 
@@ -310,11 +394,11 @@
   }
 
   onMount(() => {
-    const loaded = stressMode ? { board: stressBoard(), status: 'loaded' as const } : loadBoard();
+    const loaded = stressMode ? { board: stressBoard(), status: 'loaded' as const } : loadBoard(openBoardId);
     if (loaded.status === 'corrupt') {
       notice = 'The saved board could not be read. A copy was kept. Starting with an empty board.';
     }
-    const savedCam = stressMode ? null : loadCamera();
+    const savedCam = stressMode ? null : loadCamera(openBoardId);
     view = createView(boardEl, canvasEl, loaded.board, savedCam ?? { x: 0, y: 0, zoom: 1 });
     view.setSnap(snapOn);
     if (!savedCam) {
@@ -381,8 +465,15 @@
       const v = view;
       sync = createSyncController({
         host: {
-          getBoard: () => v.board,
-          applyRemote: (board: Board) => {
+          getIndex: () => boardIndex,
+          setIndex: (list) => setIndex(list, true),
+          openId: () => openBoardId,
+          getBoard: (id) => (id === openBoardId ? v.board : readStoredBoard(id)),
+          applyRemote: (id: string, board: Board) => {
+            if (id !== openBoardId) {
+              saveBoard(board, id);
+              return;
+            }
             v.load(board);
             // Undo steps belong to the board that was replaced.
             history.clear();
@@ -744,6 +835,15 @@
       onConnect: (repo, token) => sync?.connect(repo, token) ?? Promise.resolve('Sync is off in stress mode.'),
       onSyncNow: () => void sync?.syncNow(),
       onForget: () => sync?.forget(),
+    }}
+    boards={{
+      list: boardIndex,
+      openId: openBoardId,
+      onSwitch: switchBoard,
+      onCreate: createBoard,
+      onRename: renameBoard,
+      onDelete: deleteBoard,
+      onRestore: restoreBoard,
     }}
   />
   {#if openNoteData}

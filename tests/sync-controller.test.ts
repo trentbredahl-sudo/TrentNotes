@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Board } from '../src/board/types';
 import { seedBoard } from '../src/board/seed';
-import { createSyncController, type Saved, type SyncState, type SyncStore } from '../src/sync/controller';
+import { createSyncController, readSaved, type Saved, type SyncState, type SyncStore } from '../src/sync/controller';
+import { defaultIndex, type BoardMeta } from '../src/board/boards';
 import { GitHubError, type RepoClient } from '../src/sync/github';
 
 /** An in-memory stand-in for one GitHub repo. */
@@ -45,13 +46,25 @@ function note(id: string, title: string): Board['items'][string] {
   return { id, kind: 'note', title, parent: null, x: 0, y: 0, w: 84, h: 42 };
 }
 
-/** One pretend device: a board, a store and a controller. */
+/** One pretend device: a board list, boards, a store and a controller. `board` is the first board. */
 function device(repo: ReturnType<typeof fakeRepo>, name: string, start: Board) {
-  const d = { board: start, state: null as SyncState | null, busy: false };
+  const d = {
+    board: start,
+    others: {} as Record<string, Board>,
+    index: defaultIndex() as BoardMeta[],
+    state: null as SyncState | null,
+    busy: false,
+  };
   const ctl = createSyncController({
     host: {
-      getBoard: () => d.board,
-      applyRemote: (b) => (d.board = b),
+      getIndex: () => d.index,
+      setIndex: (list) => (d.index = list),
+      openId: () => 'main',
+      getBoard: (id) => (id === 'main' ? d.board : (d.others[id] ?? null)),
+      applyRemote: (id, b) => {
+        if (id === 'main') d.board = b;
+        else d.others[id] = b;
+      },
       isBusy: () => d.busy,
       isVisible: () => true,
       device: () => name,
@@ -165,5 +178,60 @@ describe('sync controller', () => {
     repo.setOffline(false);
     await pc2.ctl.syncNow();
     expect(JSON.parse(repo.files.get('board.json')!.text).items.k1.title).toBe('B');
+  });
+
+  it('a board made on one device reaches the other, with its name', async () => {
+    const repo = fakeRepo();
+    const pc = device(repo, 'PC', realBoard('A'));
+    await pc.ctl.connect('me/data', 'tok');
+    const phone = device(repo, 'phone', seedBoard());
+    await phone.ctl.connect('me/data', 'tok');
+
+    pc.index = [...pc.index, { id: 'projects', name: 'Projects', updated: 5 }];
+    pc.others.projects = realBoard('Fix bug');
+    await pc.ctl.syncNow();
+    expect(repo.files.has('boards/projects.json')).toBe(true);
+    expect(repo.files.get('boards/projects.md')!.text).toContain('Fix bug');
+
+    await phone.ctl.syncNow();
+    expect(phone.index.map((m) => m.name)).toEqual(['My board', 'Projects']);
+    expect(phone.others.projects.items.k0.title).toBe('Fix bug');
+
+    // A rename on the phone and an edit on the PC both land.
+    phone.index = phone.index.map((m) => (m.id === 'projects' ? { ...m, name: 'Work', updated: 9 } : m));
+    await phone.ctl.syncNow();
+    pc.others.projects = realBoard('Fix bug', 'Ship it');
+    await pc.ctl.syncNow();
+    await phone.ctl.syncNow();
+    expect(pc.index[1].name).toBe('Work');
+    expect(phone.others.projects.items.k1.title).toBe('Ship it');
+  });
+
+  it('a conflict on a second board names it and backs it up', async () => {
+    const repo = fakeRepo();
+    const pc = device(repo, 'PC', realBoard('A'));
+    pc.index = [...pc.index, { id: 'trip', name: 'Trip', updated: 1 }];
+    pc.others.trip = realBoard('Tickets');
+    await pc.ctl.connect('me/data', 'tok');
+    const phone = device(repo, 'phone', seedBoard());
+    await phone.ctl.connect('me/data', 'tok');
+
+    pc.others.trip = realBoard('Tickets', 'Hotel');
+    await pc.ctl.syncNow();
+    phone.others.trip = realBoard('Tickets', 'Car');
+    await phone.ctl.syncNow();
+    expect(phone.state?.phase).toBe('conflict');
+    expect(phone.state?.message).toContain('"Trip"');
+
+    await phone.ctl.resolve('theirs');
+    expect(phone.others.trip.items.k1.title).toBe('Hotel');
+    expect([...repo.files.keys()].some((k) => k.startsWith('conflicts/trip-'))).toBe(true);
+    expect(phone.state?.phase).toBe('idle');
+  });
+
+  it('reads sync state saved before boards existed', () => {
+    const old = readSaved({ repo: 'me/data', sha: 's1', baseHash: 'h', stateSha: 's2', lastSyncAt: 3 });
+    expect(old?.boards.main).toEqual({ sha: 's1', baseHash: 'h', stateSha: 's2' });
+    expect(old?.indexSha).toBeNull();
   });
 });

@@ -2,10 +2,66 @@ import type { Block, Board, Camera, Col, Face, Id, Item, Link, OptionList, Trash
 import { starterLists } from './lists';
 import { seedBoard } from './seed';
 import { isTint } from './tints';
+import { defaultIndex, MAIN_ID, validateIndex, type BoardMeta } from './boards';
 
 export const BOARD_KEY = 'tna.board.v1';
 export const CAMERA_KEY = 'tna.camera';
 export const UI_KEY = 'tna.ui';
+export const INDEX_KEY = 'tna.boards';
+export const OPEN_KEY = 'tna.boards.open';
+
+/** Storage keys per board. The first board keeps the original keys so old data still loads. */
+function boardKey(id: string): string {
+  return id === MAIN_ID ? BOARD_KEY : `tna.board.${id}`;
+}
+
+function cameraKey(id: string): string {
+  return id === MAIN_ID ? CAMERA_KEY : `tna.camera.${id}`;
+}
+
+export function loadIndex(): BoardMeta[] {
+  try {
+    const raw = localStorage.getItem(INDEX_KEY);
+    if (raw) return validateIndex(JSON.parse(raw)) ?? defaultIndex();
+  } catch {
+    // Fall back to the single first board.
+  }
+  return defaultIndex();
+}
+
+export function saveIndex(list: BoardMeta[]): void {
+  try {
+    localStorage.setItem(INDEX_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore: the list is rebuilt from GitHub on the next sync.
+  }
+}
+
+export function loadOpenId(): string {
+  try {
+    return localStorage.getItem(OPEN_KEY) || MAIN_ID;
+  } catch {
+    return MAIN_ID;
+  }
+}
+
+export function saveOpenId(id: string): void {
+  try {
+    localStorage.setItem(OPEN_KEY, id);
+  } catch {
+    // Ignore.
+  }
+}
+
+/** A stored board, or null when this device has none for that id (or it cannot be read). */
+export function readStoredBoard(id: string): Board | null {
+  try {
+    const raw = localStorage.getItem(boardKey(id));
+    return raw === null ? null : validateBoard(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
 
 export function emptyBoard(): Board {
   return { version: 3, items: {}, trash: [], links: [], lists: starterLists() };
@@ -239,14 +295,16 @@ export function validateBoard(raw: unknown): Board | null {
   return { version: 3, items, trash, links, lists };
 }
 
-export function loadBoard(): { board: Board; status: 'loaded' | 'seed' | 'corrupt' } {
+export function loadBoard(id: string = MAIN_ID): { board: Board; status: 'loaded' | 'seed' | 'corrupt' } {
+  // Only the first board starts with the hint notes; a new board starts empty.
+  const fresh = () => (id === MAIN_ID ? seedBoard() : emptyBoard());
   let raw: string | null = null;
   try {
-    raw = localStorage.getItem(BOARD_KEY);
+    raw = localStorage.getItem(boardKey(id));
   } catch {
-    return { board: seedBoard(), status: 'seed' };
+    return { board: fresh(), status: 'seed' };
   }
-  if (raw === null) return { board: seedBoard(), status: 'seed' };
+  if (raw === null) return { board: fresh(), status: 'seed' };
   try {
     const parsed = JSON.parse(raw);
     const valid = validateBoard(parsed);
@@ -262,18 +320,18 @@ export function loadBoard(): { board: Board; status: 'loaded' | 'seed' | 'corrup
   return { board: emptyBoard(), status: 'corrupt' };
 }
 
-export function saveBoard(board: Board): boolean {
+export function saveBoard(board: Board, id: string = MAIN_ID): boolean {
   try {
-    localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+    localStorage.setItem(boardKey(id), JSON.stringify(board));
     return true;
   } catch {
     return false;
   }
 }
 
-export function loadCamera(): Camera | null {
+export function loadCamera(id: string = MAIN_ID): Camera | null {
   try {
-    const raw = localStorage.getItem(CAMERA_KEY);
+    const raw = localStorage.getItem(cameraKey(id));
     if (!raw) return null;
     const p = JSON.parse(raw);
     if (
@@ -290,9 +348,9 @@ export function loadCamera(): Camera | null {
   return null;
 }
 
-export function saveCamera(camera: Camera): void {
+export function saveCamera(camera: Camera, id: string = MAIN_ID): void {
   try {
-    localStorage.setItem(CAMERA_KEY, JSON.stringify(camera));
+    localStorage.setItem(cameraKey(id), JSON.stringify(camera));
   } catch {
     // Ignore camera save errors.
   }
