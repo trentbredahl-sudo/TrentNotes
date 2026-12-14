@@ -45,6 +45,7 @@
   let phone = $state(isPhone());
   let view: View | undefined;
   let draft = $state('');
+  let noteInput = $state<HTMLInputElement | undefined>();
   let target = $state('');
   let drawing = $state(false);
   let snapOn = $state(initialUi.snap);
@@ -375,20 +376,20 @@
   });
 
   function submitNote(mode: 'portal' | 'pad') {
-    const title = draft.trim();
+    // Read the field itself: on Android the bound value can lag behind the keyboard.
+    const title = (noteInput?.value ?? draft).trim();
     if (!title || !view) return;
     addKind = mode;
     const parent = target && view.board.items[target] ? target : null;
     const created = view.addNote(title, parent, mode);
     view.reveal(created.id, insets());
     draft = '';
+    if (noteInput) noteInput.value = '';
   }
 
   function addNote(e: SubmitEvent) {
     e.preventDefault();
-    const submitter = e.submitter as HTMLButtonElement | null;
-    const mode = submitter?.value === 'pad' ? 'pad' : submitter?.value === 'portal' ? 'portal' : addKind;
-    submitNote(mode);
+    submitNote(addKind);
   }
 
   function toggleRow(id: string) {
@@ -515,29 +516,31 @@
         enterkeyhint="done"
         placeholder="Type a note, press Enter"
         autocomplete="off"
+        bind:this={noteInput}
         bind:value={draft}
         onkeydown={(e) => {
-          if (e.key === 'Enter') {
+          // While an Android keyboard is composing, Enter arrives as keyCode 229.
+          // Leave that case to the form's own submit, which reads the field directly.
+          if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
             e.preventDefault();
             submitNote(addKind);
           }
         }}
       />
+      <!-- type="button" so implicit form submission (Enter) never picks the first button's kind. -->
       <button
-        type="submit"
-        name="kind"
-        value="portal"
+        type="button"
         class="add-btn"
         class:primary={addKind === 'portal'}
-        disabled={!draft.trim()}
+        aria-disabled={!draft.trim()}
+        onclick={() => submitNote('portal')}
       >Portal</button>
       <button
-        type="submit"
-        name="kind"
-        value="pad"
+        type="button"
         class="add-btn"
         class:primary={addKind === 'pad'}
-        disabled={!draft.trim()}
+        aria-disabled={!draft.trim()}
+        onclick={() => submitNote('pad')}
       >Pad</button>
     </div>
     <div class="field add-to-field">
@@ -920,7 +923,7 @@
     font-weight: 600;
   }
 
-  .add-btn:disabled {
+  .add-btn[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
   }

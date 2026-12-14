@@ -117,11 +117,6 @@
   style:top="{top}px"
   onkeydown={onKeyDown}
 >
-  <div class="menu-head">
-    <div class="menu-title">{title}</div>
-    <div class="menu-path">{path}</div>
-  </div>
-
   <fieldset class="tint-field">
     <legend>Colour</legend>
     <div class="tint-grid">
@@ -201,28 +196,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-  }
-
-  .menu-head {
-    padding: 6px 10px 8px;
-    border-bottom: 1px solid var(--bar-border);
-    margin-bottom: 4px;
-  }
-
-  .menu-title {
-    font-weight: 600;
-    color: var(--text);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .menu-path {
-    font-size: 13px;
-    color: var(--text-dim);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .tint-field {

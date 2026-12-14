@@ -13,6 +13,18 @@ Read `PLAN-5.md` first. It holds the rules. This chunk ends at Stop 1.
 - `src/Format.svelte` edits one `selectedNote` at a time via `view.setFace`.
 - `src/App.svelte` has the top bar `#new-note` input with `enterkeyhint="done"`.
 
+## Choices settled before building (2026-12-13)
+These fill gaps the steps below left open. Where they differ from a step, they win.
+1. **Primary item.** The last item tapped or Shift+clicked. After a marquee, the selected item nearest the top left (smallest y, then x). Same size copies the primary's width and height.
+2. **Tapping.** A plain tap on an item selects only that item. Shift+click adds or removes it. Pressing on an item that is already part of a multi-selection and dragging moves the whole group.
+3. **Marquee picks items fully inside the box**, not items it only touches. Otherwise a marquee drawn inside a bucket always grabs the bucket too. A bucket fully inside brings its contents with it.
+4. **Handles and knots** only show when exactly one item is selected, except the primary's resize handle, which stays so the group can be resized.
+5. **Group move and resize** act on the selected items that have no selected ancestor, so nothing moves twice. A group drag snaps using the primary's box, and the same shift is applied to all.
+6. **Delete** with several selected trashes every selected item, deepest first, as one undo step. The toast says how many.
+7. **Hold menu on a multi-selection.** Colour, See-through and Delete apply to every selected item. Open, Rename, Format, Duplicate and Zoom act as today. Format opens the Format panel, which applies to every selected note.
+8. **Pad text to a new pad.** Dragging text out works on the PC. Android Chrome does not drag text out of a text field, so the pad editor also gets a **New pad from selection** button, shown while text is selected, on every screen size.
+9. **Phone Enter.** The likely cause: the Portal and Pad buttons are `disabled` while the field looks empty, and a form whose default button is disabled ignores Enter. On Android the keyboard can still be composing the word, so the field looks empty to the app. Fix: never disable the submit buttons (guard in code instead), and also submit on an Enter keydown that is not composing.
+
 ---
 
 ## A1. Small polish first: hold menu header and mobile Enter submit
