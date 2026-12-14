@@ -7,6 +7,12 @@ The app is live at `https://trentbredahl-sudo.github.io/TrentNotes/` and syncing
 - Owner: open the app on the phone, check the Projects board arrives and switching boards works; later connect the PC.
 - Not verified: real GitHub with several boards, and phone touch on the checkboxes.
 
+## Bug board fixes (done, verified in browser on 2026-12-14)
+- New pads are centred, middle and wrapped. Fit to text (`fitSize` in `face.ts`, tested) measures font size, wrap and checkbox lines.
+- Calmer springs, a gentle bubble stretch (smoothed so snaps do not jolt it), less slosh inside a dragged bucket, and dots pushed only by top-level items.
+- Lock: `Item.locked`. Tools has Lock/Unlock for the selection and a Lock all switch (saved in the UI settings, not the board). Locked items can't be dragged, resized, nudged with arrows or resized by Same size; they can still be selected, edited, ticked and opened. A dashed ring marks a locked item.
+- Not verified: the motion feel on the phone.
+
 ## Boards and pad checkboxes (done, verified in browser on 2026-12-13)
 - `src/board/boards.ts` (pure, tested): the board list (`BoardMeta`), merge by newest `updated` per board, file names (`board.json` for `main`, `boards/<id>.json` and `.md` for others). Storage keys per board in `storage.ts` (`main` keeps the old keys); `tna.boards` is the list, `tna.boards.open` the open board.
 - `src/sync/controller.ts` syncs `boards.json` (merged, never a conflict) and then every board, the open one first; conflicts name the board; backups go to `conflicts/<id>-...`. Old saved sync state is read with `readSaved`.
@@ -193,11 +199,11 @@ Milestone 1 was finished and accepted by the owner.
 
 ## What works
 - Pan, wheel zoom, pinch zoom centred on cursor or fingers. Dot grid moves with the canvas.
-- Top field adds a note at the view centre. Notes lag, stretch and settle (springs 220/22 resting, 600/40 held).
+- Top field adds a note at the view centre. Notes lag, stretch gently and settle with no bounce (springs 170/25 resting, 420/41 held, 380/39 for things inside a held bucket).
 - Draw bucket, move by title strip, corner resize, rename, delete, select, arrow keys.
 - Nesting by centre point, drop highlight, depth shading, path strip, moving a bucket carries its contents.
-- Settle: buckets grow to fit, overlaps push apart with the same spring.
-- Dot ripple (at most 3px, fresh each frame), "Fit all" with a camera spring (120/16), reduced motion snaps everything and disables squash and ripple.
+- Settle: buckets grow to fit, overlaps push apart with the same spring. The pushed item lands on whole grid squares (14); locked items are never pushed.
+- Dot ripple (at most 4px, only from items on the bare canvas, fresh each frame), "Fit all" with a camera spring (120/16), reduced motion snaps everything and disables squash and ripple.
 - A still screen does no DOM writes or canvas drawing (the frame loop returns early).
 
 ## Verified

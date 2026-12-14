@@ -5,8 +5,9 @@ export interface SpringParams {
   damping: number;
 }
 
-export const REST: SpringParams = { stiffness: 220, damping: 22 };
-export const HELD: SpringParams = { stiffness: 600, damping: 40 };
+// Damping near 2 * sqrt(stiffness) settles without overshoot: calm, no bounce off a snap.
+export const REST: SpringParams = { stiffness: 170, damping: 25 };
+export const HELD: SpringParams = { stiffness: 420, damping: 41 };
 
 /** One semi-implicit Euler step. Returns [pos, vel]. */
 export function springStep(

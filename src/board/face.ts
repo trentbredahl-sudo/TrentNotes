@@ -1,7 +1,7 @@
 import type { Face, Item } from './types';
 
 export const PORTAL_FACE: Face = { shape: 'round', halign: 'left', valign: 'middle', size: 15, wrap: 'clip' };
-export const PAD_FACE: Face = { shape: 'round', halign: 'left', valign: 'top', size: 15, wrap: 'wrap' };
+export const PAD_FACE: Face = { shape: 'round', halign: 'center', valign: 'middle', size: 15, wrap: 'wrap' };
 
 export function defaultFace(item: Item): Face {
   return item.mode === 'pad' ? PAD_FACE : PORTAL_FACE;
@@ -18,6 +18,57 @@ export function faceOf(item: Item): Face {
     size: f.size !== undefined ? Math.min(48, Math.max(10, f.size)) : def.size,
     wrap: f.wrap ?? def.wrap,
   };
+}
+
+const LINE_HEIGHT = 1.3; // matches .face-text
+const PAD_X = 14; // matches .face padding
+const PAD_Y = 4;
+const MAX_W = 420; // a fitted note never grows wider than this
+const MIN_W = 56;
+const MIN_H = 42;
+const up14 = (v: number) => Math.ceil(v / 14) * 14;
+
+/**
+ * The size a note needs to show all its text at its font size: widest line wide, every line tall.
+ * Wrapping notes break long lines at MAX_W. `measure` gives a string's width in px at that font size.
+ */
+export function fitSize(
+  lines: { text: string; check: boolean }[],
+  face: Face,
+  measure: (s: string) => number,
+): { w: number; h: number } {
+  const maxText = MAX_W - 2 * PAD_X;
+  const box = face.size * 1.3; // checkbox plus its gap, 0.9em + 0.4em
+  let widest = 0;
+  let rows = 0;
+  for (const line of lines) {
+    const prefix = line.check ? box : 0;
+    const full = measure(line.text) + prefix;
+    if (face.wrap === 'clip' || full <= maxText) {
+      widest = Math.max(widest, full);
+      rows++;
+      continue;
+    }
+    // Greedy word wrap, the way the browser does it.
+    let row = '';
+    let rowStart = prefix;
+    for (const word of line.text.split(/(\s+)/)) {
+      const next = row + word;
+      if (row.trim() && rowStart + measure(next.trimEnd()) > maxText) {
+        widest = Math.max(widest, rowStart + measure(row.trimEnd()));
+        rows++;
+        row = word.trimStart();
+        rowStart = 0;
+      } else {
+        row = next;
+      }
+    }
+    widest = Math.max(widest, Math.min(maxText, rowStart + measure(row.trimEnd())));
+    rows++;
+  }
+  const w = Math.min(MAX_W, Math.max(MIN_W, up14(Math.min(widest, maxText) + 2 * PAD_X + 2)));
+  const h = Math.max(MIN_H, up14(Math.max(1, rows) * face.size * LINE_HEIGHT + 2 * PAD_Y + 4));
+  return { w, h };
 }
 
 export function setFace(item: Item, patch: Partial<Face>): void {

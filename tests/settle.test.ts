@@ -59,6 +59,23 @@ describe('settle', () => {
     expect(Math.max(gapX, gapY)).toBeGreaterThanOrEqual(GAP - 0.01);
   });
 
+  it('a pushed note lands on whole grid squares', () => {
+    const b = board(mk('a', 'note', null, 0, 0, 112, 42), mk('b', 'note', null, 98, 0, 112, 42));
+    settle(b, 'a');
+    expect(b.items.b.x % 14).toBe(0);
+    expect(b.items.b.x).toBeGreaterThanOrEqual(112 + GAP);
+    expect(b.items.b.y).toBe(0);
+  });
+
+  it('never pushes a locked item; its neighbour moves instead', () => {
+    const b = board(mk('a', 'note', null, 0, 0, 112, 42), mk('b', 'note', null, 98, 0, 112, 42));
+    b.items.b.locked = true;
+    settle(b, 'b');
+    settle(b);
+    expect(b.items.b.x).toBe(98);
+    expect(b.items.a.x + b.items.a.w).toBeLessThanOrEqual(98 - GAP);
+  });
+
   it('does not move the anchor', () => {
     const b = board(mk('a', 'note', null, 0, 0, 100, 36), mk('b', 'note', null, 30, 10, 100, 36));
     settle(b, 'a');

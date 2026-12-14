@@ -382,6 +382,33 @@ body {
   outline-offset: 2px;
 }
 
+/* Locked (one item, or everything with Lock all): no resize handle, no grab cursor. */
+.board .locked > .handle,
+.board.lock-all .handle,
+.board.lock-all .note.selected .handle,
+.board .note.locked.selected .handle {
+  display: none;
+}
+
+.board .note.locked,
+.board .bucket.locked > .bucket-title,
+.board.lock-all .note,
+.board.lock-all .bucket-title {
+  cursor: default;
+}
+
+/* A small dashed ring tells a locked item apart. */
+.board .note.locked::after,
+.board .bucket.locked::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--hair) * -3);
+  border: calc(var(--hair) * 1.5) dashed var(--text-dim);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.6;
+}
+
 .board.drawing {
   cursor: crosshair;
 }

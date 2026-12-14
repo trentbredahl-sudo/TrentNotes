@@ -88,7 +88,8 @@ export function attachInput(view: View): () => void {
   function groupFor(id: Id): Id[] | null {
     const ids = view.getSelectedIds();
     if (ids.length < 2 || !ids.includes(id)) return null;
-    return topLevelOf(view.board, ids);
+    // Locked items stay put while the rest of the group moves.
+    return topLevelOf(view.board, ids).filter((g) => !view.isLocked(g));
   }
 
   function visibleOthers(exclude: Id | Id[]): Box[] {
@@ -224,13 +225,15 @@ export function attachInput(view: View): () => void {
       if (dist < TAP_SLOP) return;
       cancelHold();
       const item = mode.id ? view.board.items[mode.id] : null;
+      // A locked item cannot be dragged or resized: pressing on it and moving pans instead.
+      const locked = Boolean(item && view.isLocked(item.id));
       if (mode.second) {
         lastBlankTap = { x: 0, y: 0, time: 0 };
         mode = { kind: 'marquee', startX: mode.startX, startY: mode.startY };
       } else if (item && mode.part === 'knot' && item.kind === 'note') {
         mode = { kind: 'string', from: item.id, target: null };
         view.setSelected(item.id);
-      } else if (item && mode.part === 'handle') {
+      } else if (item && mode.part === 'handle' && !locked) {
         view.hooks.beforeChange?.();
         const group = groupFor(item.id);
         let starts: Record<Id, { w: number; h: number }> | null = null;
@@ -246,7 +249,7 @@ export function attachInput(view: View): () => void {
         }
         mode = { kind: 'resize', id: item.id, startX: mode.startX, startY: mode.startY, w: item.w, h: item.h, starts };
         view.setHeld(item.id);
-      } else if (item && (item.kind === 'note' || mode.part === 'title')) {
+      } else if (item && !locked && (item.kind === 'note' || mode.part === 'title')) {
         view.hooks.beforeChange?.();
         const group = groupFor(item.id);
         if (!group) view.setSelected(item.id);
@@ -529,6 +532,7 @@ export function attachInput(view: View): () => void {
     };
     if (arrows[e.key]) {
       e.preventDefault();
+      if (view.isLocked(id) || (group && group.length === 0)) return;
       view.hooks.beforeChange?.(`arrow-${id}`);
       const [dirX, dirY] = arrows[e.key];
       let dx: number;

@@ -48,6 +48,7 @@ export interface Item {
   doc?: Block[]; // notes only; shown for portals
   color?: Tint; // notes and buckets; missing means default colour
   clear?: true; // notes and buckets; present means see-through fill
+  locked?: true; // notes and buckets; present means it cannot be moved or resized
 }
 
 export interface TrashEntry {

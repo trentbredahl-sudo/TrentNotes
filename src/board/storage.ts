@@ -182,6 +182,7 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
   };
   if (isTint(raw.color)) item.color = raw.color;
   if (raw.clear === true) item.clear = true;
+  if (raw.locked === true) item.locked = true;
   if (item.kind === 'note') {
     if (raw.mode === 'portal' || raw.mode === 'pad') item.mode = raw.mode;
     const face = sanitizeFace(raw.face);

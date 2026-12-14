@@ -33,13 +33,13 @@ describe('camera', () => {
     expect(br.y).toBeLessThanOrEqual(800 - m.bottom + 0.01);
   });
 
-  it('ripple never shifts a dot more than 3px and ignores far dots', () => {
+  it('ripple never shifts a dot more than 4px and ignores far dots', () => {
     const movers = [
       { x: 0, y: 0, speed: 5000 },
       { x: 5, y: 0, speed: 5000 },
     ];
     const near = rippleOffset(10, 0, movers);
-    expect(Math.hypot(near.dx, near.dy)).toBeLessThanOrEqual(3.0001);
+    expect(Math.hypot(near.dx, near.dy)).toBeLessThanOrEqual(4.0001);
     expect(near.dx).toBeGreaterThan(0);
     const far = rippleOffset(400, 0, movers);
     expect(far).toEqual({ dx: 0, dy: 0 });

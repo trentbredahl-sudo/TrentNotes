@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atRest, REST, springStep } from '../src/board/spring';
+import { atRest, HELD, REST, springStep } from '../src/board/spring';
 import { seedBoard } from '../src/board/seed';
 
 describe('spring', () => {
@@ -10,16 +10,18 @@ describe('spring', () => {
     expect(atRest(pos, vel, 100)).toBe(true);
   });
 
-  it('overshoots a little', () => {
-    let pos = 0;
-    let vel = 0;
-    let max = 0;
-    for (let i = 0; i < 300; i++) {
-      [pos, vel] = springStep(pos, vel, 100, REST, 1 / 60);
-      max = Math.max(max, pos);
+  it('settles calmly with no visible overshoot, held or resting', () => {
+    for (const p of [REST, HELD]) {
+      let pos = 0;
+      let vel = 0;
+      let max = 0;
+      for (let i = 0; i < 300; i++) {
+        [pos, vel] = springStep(pos, vel, 100, p, 1 / 60);
+        max = Math.max(max, pos);
+      }
+      expect(max).toBeLessThan(101);
+      expect(atRest(pos, vel, 100)).toBe(true);
     }
-    expect(max).toBeGreaterThan(100);
-    expect(max).toBeLessThan(115);
   });
 
   it('clamps a huge dt', () => {

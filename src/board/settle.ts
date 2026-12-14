@@ -10,6 +10,7 @@ export const MIN_NOTE_W = 56;
 export const MIN_NOTE_H = 28;
 
 const EPS = 0.001;
+const GRID = 14; // same as snap.ts
 
 function pinnedSet(board: Board, anchorId?: Id): Set<Id> {
   const s = new Set<Id>();
@@ -18,6 +19,8 @@ function pinnedSet(board: Board, anchorId?: Id): Set<Id> {
     s.add(cur);
     cur = board.items[cur]?.parent ?? null;
   }
+  // Locked items never get pushed; their neighbours move instead.
+  for (const i of Object.values(board.items)) if (i.locked) s.add(i.id);
   return s;
 }
 
@@ -37,14 +40,18 @@ function pushGroup(board: Board, group: Item[], pinned: Set<Id>): boolean {
       const dist = alongX ? ox : oy;
       const aBefore = alongX ? a.x + a.w / 2 <= b.x + b.w / 2 : a.y + a.h / 2 <= b.y + b.h / 2;
       const sign = aBefore ? 1 : -1; // direction b moves
-      const move = (item: Item, amount: number) =>
-        alongX ? moveItem(board, item.id, amount, 0) : moveItem(board, item.id, 0, amount);
-      if (aPinned) move(b, sign * dist);
-      else if (bPinned) move(a, -sign * dist);
-      else {
-        move(b, (sign * dist) / 2);
-        move(a, (-sign * dist) / 2);
-      }
+      // The pushed item moves at least the overlap and lands on a whole grid square,
+      // so pushes never leave things slightly off the grid.
+      const move = (item: Item, dir: number) => {
+        const pos = alongX ? item.x : item.y;
+        const target = pos + dir * dist;
+        const landed = dir > 0 ? Math.ceil(target / GRID - EPS) * GRID : Math.floor(target / GRID + EPS) * GRID;
+        const amount = landed - pos;
+        if (alongX) moveItem(board, item.id, amount, 0);
+        else moveItem(board, item.id, 0, amount);
+      };
+      if (bPinned) move(a, -sign);
+      else move(b, sign);
       changed = true;
     }
   }

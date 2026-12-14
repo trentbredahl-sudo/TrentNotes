@@ -2,8 +2,8 @@ import type { Camera } from './types';
 
 export const DOT_SPACING = 28;
 const MIN_SCREEN_SPACING = 14;
-const RIPPLE_RADIUS = 160;
-const RIPPLE_MAX_PX = 3;
+const RIPPLE_RADIUS = 180;
+const RIPPLE_MAX_PX = 4;
 
 export interface Mover {
   x: number; // world centre

@@ -33,8 +33,8 @@
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
 
-  function loadUi(): { open: boolean; fontSize: number; snap: boolean; kind: 'portal' | 'pad' } {
-    const fallback = { open: !isPhone(), fontSize: 15, snap: true, kind: 'portal' as const };
+  function loadUi(): { open: boolean; fontSize: number; snap: boolean; lockAll: boolean; kind: 'portal' | 'pad' } {
+    const fallback = { open: !isPhone(), fontSize: 15, snap: true, lockAll: false, kind: 'portal' as const };
     try {
       const raw = localStorage.getItem(UI_KEY);
       if (!raw) return fallback;
@@ -46,6 +46,7 @@
             ? Math.min(28, Math.max(12, parsed.fontSize))
             : fallback.fontSize,
         snap: typeof parsed?.snap === 'boolean' ? parsed.snap : fallback.snap,
+        lockAll: parsed?.lockAll === true,
         kind: parsed?.kind === 'pad' ? 'pad' : 'portal',
       };
     } catch {
@@ -66,6 +67,7 @@
   let target = $state('');
   let drawing = $state(false);
   let snapOn = $state(initialUi.snap);
+  let lockAllOn = $state(initialUi.lockAll);
   let addKind = $state<'portal' | 'pad'>(initialUi.kind);
   let desktopPanelOpen = $state(initialUi.open);
   let panelOpen = $state(isPhone() ? false : initialUi.open);
@@ -206,7 +208,7 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, kind: addKind }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, lockAll: lockAllOn, kind: addKind }));
     } catch {
       // Ignore storage errors for UI prefs.
     }
@@ -277,6 +279,24 @@
   });
 
   /** The note the Format panel shows: the primary if it is a note, else the first selected note. */
+  /** Lock or Unlock for the selection: Unlock only when everything selected is already locked. */
+  const selLocked = $derived.by(() => {
+    version;
+    if (!view || !selIds.length) return null;
+    const b = view.board;
+    return selIds.every((id) => b.items[id]?.locked);
+  });
+
+  function toggleLockSelection() {
+    if (!view || selLocked === null) return;
+    view.setLocked(selIds, !selLocked);
+  }
+
+  function toggleLockAll() {
+    lockAllOn = !lockAllOn;
+    view?.setLockAll(lockAllOn);
+  }
+
   const selectedNote = $derived.by(() => {
     version;
     if (!view || !selectedNoteIds.length) return null;
@@ -401,6 +421,7 @@
     const savedCam = stressMode ? null : loadCamera(openBoardId);
     view = createView(boardEl, canvasEl, loaded.board, savedCam ?? { x: 0, y: 0, zoom: 1 });
     view.setSnap(snapOn);
+    view.setLockAll(lockAllOn);
     if (!savedCam) {
       const { width, height } = view.size();
       view.camera.x = width / 2;
@@ -735,6 +756,15 @@
           >Format</button>
           <button
             type="button"
+            disabled={selLocked === null}
+            onclick={() => {
+              toggleLockSelection();
+              toolsOpen = false;
+            }}
+          >{selLocked ? 'Unlock' : 'Lock'}</button>
+          <button type="button" class="toggle" aria-pressed={lockAllOn} onclick={toggleLockAll}>Lock all</button>
+          <button
+            type="button"
             class="toggle"
             aria-pressed={snapOn}
             onclick={() => {
@@ -785,6 +815,10 @@
       {#if selectedNoteIds.length > 1}
         <button type="button" onclick={() => view?.matchSelectedSize()}>Same size</button>
       {/if}
+      {#if selLocked !== null}
+        <button type="button" onclick={toggleLockSelection}>{selLocked ? 'Unlock' : 'Lock'}</button>
+      {/if}
+      <button type="button" class="toggle" aria-pressed={lockAllOn} onclick={toggleLockAll}>Lock all</button>
       <button
         type="button"
         class="toggle"

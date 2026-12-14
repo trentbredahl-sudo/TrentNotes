@@ -18,7 +18,7 @@ import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, dupl
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { parsePadLines, toggleCheckLine } from './checks';
-import { faceOf, setFace as applyFacePatch } from './face';
+import { faceOf, fitSize, setFace as applyFacePatch } from './face';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
 
 interface Drawn {
@@ -35,7 +35,12 @@ interface Drawn {
   wroteW: number;
   wroteH: number;
   moving: boolean;
+  sx: number; // smoothed velocity for the stretch, so a snap's jump does not jolt the shape
+  sy: number;
 }
+
+/** Items inside a dragged bucket follow it closely: a little slosh, much less than a loose note. */
+const FOLLOW = { stiffness: 380, damping: 39 };
 
 export interface Insets {
   top?: number;
@@ -90,6 +95,11 @@ export interface View {
   showMarquee(r: { x: number; y: number; w: number; h: number } | null): void;
   removeItems(ids: Id[]): void;
   matchSelectedSize(): void;
+  /** True when the item is locked, or Lock all is on. Locked items cannot be moved or resized. */
+  isLocked(id: Id): boolean;
+  setLocked(ids: Id[], on: boolean): void;
+  setLockAll(on: boolean): void;
+  lockAll: boolean;
   setFaceMany(ids: Id[], patch: Partial<Face>, tag?: string): void;
   setTintMany(ids: Id[], color: Tint | null, clear: boolean, tag?: string): void;
   /** Ends a pad edit by replacing its text and adding a new pad with the moved text, as one undo step. */
@@ -140,6 +150,13 @@ const STRING_SPRING = { stiffness: 90, damping: 9 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
+function measureText(text: string, fontPx: number): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d')!;
+  const family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+  measureCtx.font = `${fontPx}px ${family}`;
+  return measureCtx.measureText(text).width;
+}
+
 export function noteWidth(title: string, fontPx = 15): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
   const family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
@@ -172,6 +189,7 @@ export function createView(
   const drawn = new Map<Id, Drawn>();
   const hooks: Hooks = {};
   let heldId: Id | null = null;
+  const heldInside = new Set<Id>(); // everything inside the held bucket
   let selectedId: Id | null = null; // the primary
   const selectedIds = new Set<Id>();
   let dropId: Id | null = null;
@@ -211,6 +229,7 @@ export function createView(
     if (item.color) d.el.dataset.tint = item.color;
     else delete d.el.dataset.tint;
     d.el.classList.toggle('clear', Boolean(item.clear));
+    d.el.classList.toggle('locked', Boolean(item.locked));
   }
 
   function applyFace(item: Item, d: Drawn): void {
@@ -300,6 +319,8 @@ export function createView(
       wroteW: -1,
       wroteH: -1,
       moving: true,
+      sx: 0,
+      sy: 0,
     };
     applyFace(item, d);
     applyTint(item, d);
@@ -354,12 +375,16 @@ export function createView(
     const cy = d.h / 2;
     let squash = '';
     if (item.kind === 'note' && d.moving && !reduceMotion()) {
-      const speed = Math.hypot(d.vx, d.vy);
-      const k = Math.min(speed / 4000, 0.22);
+      // A bubble moving through water: a gentle stretch along the way it travels, same area.
+      d.sx += (d.vx - d.sx) * 0.18;
+      d.sy += (d.vy - d.sy) * 0.18;
+      const k = Math.min(Math.hypot(d.sx, d.sy) / 7000, 0.09);
       if (k > 0.002) {
-        const a = Math.atan2(d.vy, d.vx);
-        squash = ` rotate(${a}rad) scale(${1 + k}, ${1 - 0.6 * k}) rotate(${-a}rad)`;
+        const a = Math.atan2(d.sy, d.sx);
+        squash = ` rotate(${a}rad) scale(${1 + k}, ${1 / (1 + k)}) rotate(${-a}rad)`;
       }
+    } else {
+      d.sx = d.sy = 0;
     }
     d.el.style.transform =
       `translate(${d.x}px, ${d.y}px) translate(${cx}px, ${cy}px)${squash} translate(${-cx}px, ${-cy}px)`;
@@ -438,7 +463,7 @@ export function createView(
       if (!item || !d.moving) continue;
       anyItemUpdated = true;
       movedIds.add(id);
-      const p = id === heldId ? HELD : REST;
+      const p = id === heldId ? HELD : heldInside.has(id) ? FOLLOW : REST;
       if (snap) {
         d.x = item.x;
         d.y = item.y;
@@ -469,7 +494,8 @@ export function createView(
       writeItem(item, d);
       if (!snap) {
         const speed = Math.hypot(d.vx, d.vy);
-        if (speed > 20) movers.push({ x: d.x + d.w / 2, y: d.y + d.h / 2, speed });
+        // Only things on the bare canvas push the dots; inside a bucket there are none to push.
+        if (speed > 20 && item.parent === null) movers.push({ x: d.x + d.w / 2, y: d.y + d.h / 2, speed });
       }
     }
 
@@ -1041,6 +1067,7 @@ export function createView(
     hooks,
     drawMode: false,
     snap: true,
+    lockAll: false,
     addNote(title, parentId = null, mode = 'portal') {
       hooks.beforeChange?.();
       const isPad = mode === 'pad';
@@ -1177,6 +1204,10 @@ export function createView(
     setHeld(id) {
       const prev = heldId;
       heldId = id;
+      heldInside.clear();
+      if (id && board.items[id]?.kind === 'bucket') {
+        for (const c of descendantsOf(board, id)) heldInside.add(c.id);
+      }
       if (prev) drawn.get(prev)?.el.classList.remove('held');
       if (id) {
         drawn.get(id)?.el.classList.add('held');
@@ -1211,9 +1242,29 @@ export function createView(
       marquee.style.width = r.w + 'px';
       marquee.style.height = r.h + 'px';
     },
+    isLocked(id) {
+      return view.lockAll || Boolean(board.items[id]?.locked);
+    },
+    setLocked(ids, on) {
+      const live = ids.filter((id) => board.items[id] && drawn.has(id) && Boolean(board.items[id].locked) !== on);
+      if (!live.length) return;
+      hooks.beforeChange?.();
+      for (const id of live) {
+        const item = board.items[id];
+        if (on) item.locked = true;
+        else delete item.locked;
+        applyTint(item, drawn.get(id)!);
+      }
+      emit();
+    },
+    setLockAll(on) {
+      view.lockAll = on;
+      root.classList.toggle('lock-all', on);
+    },
     matchSelectedSize() {
       if (!selectedId) return;
-      const ids = [...selectedIds];
+      // Locked items keep their size; the primary still sets the size to copy.
+      const ids = [...selectedIds].filter((id) => id === selectedId || !board.items[id]?.locked);
       const probe: Board = JSON.parse(JSON.stringify(board));
       if (!matchSize(probe, ids, selectedId).length) return;
       hooks.beforeChange?.();
@@ -1456,9 +1507,17 @@ export function createView(
       const d = drawn.get(id);
       if (!item || !d || item.kind !== 'note') return;
       hooks.beforeChange?.();
-      delete item.sized;
-      item.w = noteWidth(item.title, faceOf(item).size);
-      item.h = NOTE_H;
+      const face = faceOf(item);
+      const lines =
+        item.mode === 'pad'
+          ? parsePadLines(item.title).map((l) => ({ text: l.text, check: l.check !== null }))
+          : [{ text: item.title, check: false }];
+      const size = fitSize(lines, face, (s) => measureText(s, face.size));
+      item.w = size.w;
+      item.h = size.h;
+      // A pad that needs more than one line keeps its fitted size; a one-liner grows with its text again.
+      if (item.h > NOTE_H) item.sized = true;
+      else delete item.sized;
       commit(id);
     },
     addList(name) {
