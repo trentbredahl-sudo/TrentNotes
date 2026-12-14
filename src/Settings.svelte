@@ -101,6 +101,21 @@
     <p class="empty">No lists yet. Add one to use dropdowns.</p>
   {/each}
   <button type="button" class="add-list-btn" onclick={() => onAddList('New list')}>Add list</button>
+
+  <section class="shortcuts" aria-label="Keyboard shortcuts">
+    <h3>Keyboard shortcuts</h3>
+    <ul>
+      <li><kbd>Ctrl+Z</kbd> undo</li>
+      <li><kbd>Ctrl+Shift+Z</kbd> or <kbd>Ctrl+Y</kbd> redo</li>
+      <li><kbd>Delete</kbd> removes the selection</li>
+      <li><kbd>Enter</kbd> or <kbd>F2</kbd> renames or edits</li>
+      <li><kbd>Arrow keys</kbd> move the selection</li>
+      <li><kbd>Alt</kbd> while dragging skips snapping</li>
+      <li><kbd>Escape</kbd> closes or clears</li>
+      <li><kbd>Shift+F10</kbd> or <kbd>Menu</kbd> opens the menu</li>
+      <li><kbd>Double click</kbd> empty canvas makes a note</li>
+    </ul>
+  </section>
 </div>
 
 <style>
@@ -223,5 +238,41 @@
   .add-list-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .shortcuts {
+    flex: none;
+    margin-top: 8px;
+    padding: 10px 8px 4px;
+    border-top: 1px solid var(--bar-border);
+  }
+
+  .shortcuts h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .shortcuts ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  .shortcuts kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    background: var(--bg);
+    border: 1px solid var(--bar-border);
+    border-radius: 4px;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
   }
 </style>

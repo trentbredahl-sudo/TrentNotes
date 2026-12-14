@@ -101,11 +101,7 @@
     holdTimer = setTimeout(() => {
       heldFired = true;
       onSelect(row.id);
-      if (row.kind === 'note' && row.mode === 'pad') {
-        onMenu?.(row.id, holdStart.x, holdStart.y);
-      } else {
-        renamingId = row.id;
-      }
+      onMenu?.(row.id, holdStart.x, holdStart.y);
     }, HOLD_MS);
   }
 
@@ -281,7 +277,7 @@
           }}
         />
       </div>
-      <p class="hint">Double click to zoom to an item. Hold to rename.</p>
+      <p class="hint">Double click a row to zoom to it. Hold or right click for more.</p>
     </div>
   {:else if tab === 'bin'}
     <div class="bin-head">

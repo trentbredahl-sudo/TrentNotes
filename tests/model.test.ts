@@ -4,6 +4,7 @@ import {
   adoptInto,
   bucketAt,
   centreOf,
+  duplicateTree,
   labelOf,
   moveItem,
   pathOf,
@@ -100,5 +101,74 @@ describe('model', () => {
     expect(labelOf({ title: '\n   \n  Actual heading  \nBody' })).toBe('Actual heading');
     expect(labelOf({ title: '' })).toBe('Untitled');
     expect(labelOf({ title: '  \n\t\n  ' })).toBe('Untitled');
+  });
+
+  it('duplicateTree deep-copies a bucket subtree with new ids, offset positions, and preserved fields', () => {
+    const b: Board = {
+      version: 3,
+      items: {
+        outer: { id: 'outer', kind: 'bucket', title: 'Outer', parent: null, x: 0, y: 0, w: 400, h: 300 },
+        b1: {
+          id: 'b1',
+          kind: 'bucket',
+          title: 'Inner',
+          parent: 'outer',
+          x: 20,
+          y: 40,
+          w: 200,
+          h: 160,
+          color: 'dusk',
+          clear: true,
+        },
+        n1: {
+          id: 'n1',
+          kind: 'note',
+          title: 'Portal',
+          parent: 'b1',
+          x: 34,
+          y: 80,
+          w: 112,
+          h: 42,
+          mode: 'portal',
+          face: { shape: 'rect', size: 18 },
+          sized: true,
+          color: 'rose',
+          clear: true,
+          doc: [{ id: 'd1', type: 'check', text: 'Task', done: true }],
+        },
+      },
+      trash: [],
+      links: [{ id: 'l1', a: 'n1', b: 'n1' }],
+      lists: [],
+    };
+    let n = 0;
+    const copy = duplicateTree(b, 'b1', () => `copy-${++n}`);
+    expect(copy).not.toBeNull();
+    expect(copy!.id).toBe('copy-1');
+    expect(copy!.parent).toBe('outer');
+    expect(copy!.x).toBe(48);
+    expect(copy!.y).toBe(68);
+    expect(copy!.color).toBe('dusk');
+    expect(copy!.clear).toBe(true);
+
+    const copiedChild = b.items['copy-2'];
+    expect(copiedChild).toBeDefined();
+    expect(copiedChild.parent).toBe('copy-1');
+    expect(copiedChild.x).toBe(62);
+    expect(copiedChild.y).toBe(108);
+    expect(copiedChild.face).toEqual({ shape: 'rect', size: 18 });
+    expect(copiedChild.color).toBe('rose');
+    expect(copiedChild.clear).toBe(true);
+    expect(copiedChild.doc).toEqual([{ id: 'd1', type: 'check', text: 'Task', done: true }]);
+
+    // Mutating copy does not touch original, and links are not copied
+    const copiedFirst = copiedChild.doc![0];
+    const origFirst = b.items.n1.doc![0];
+    if (copiedFirst.type === 'check' && origFirst.type === 'check') {
+      copiedFirst.text = 'Changed';
+      expect(origFirst.text).toBe('Task');
+    }
+    expect(b.items.b1.x).toBe(20);
+    expect(b.links.length).toBe(1);
   });
 });

@@ -113,3 +113,30 @@ export function removeItem(board: Board, id: Id): void {
   for (const c of childrenOf(board, id)) c.parent = item.parent;
   delete board.items[id];
 }
+
+/**
+ * Deep-copies an item and all its descendants with new ids, offset by 28 world units
+ * right and down. Keeps the top copy's parent, rewires internal parents to the new
+ * buckets, and leaves the original items and links untouched. Returns the top copy.
+ */
+export function duplicateTree(board: Board, id: Id, makeId: () => Id, offset = 28): Item | null {
+  const root = board.items[id];
+  if (!root) return null;
+  const originals = [root, ...descendantsOf(board, id)];
+  const idMap = new Map<Id, Id>();
+  for (const orig of originals) {
+    idMap.set(orig.id, makeId());
+  }
+  const copies: Item[] = originals.map((orig) => {
+    const cloned: Item = JSON.parse(JSON.stringify(orig));
+    cloned.id = idMap.get(orig.id)!;
+    cloned.parent = orig.id === root.id ? root.parent : (orig.parent ? (idMap.get(orig.parent) ?? orig.parent) : null);
+    cloned.x = orig.x + offset;
+    cloned.y = orig.y + offset;
+    return cloned;
+  });
+  for (const c of copies) {
+    board.items[c.id] = c;
+  }
+  return copies[0];
+}

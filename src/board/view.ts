@@ -14,7 +14,7 @@ import {
 } from './lists';
 import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, type Pt } from './strings';
 import { fitCamera, screenToWorld, worldToScreen } from './camera';
-import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, labelOf, reparent } from './model';
+import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { faceOf, setFace as applyFacePatch } from './face';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
@@ -64,6 +64,7 @@ export interface View {
   addNote(title: string, parentId?: Id | null, mode?: 'portal' | 'pad'): Item;
   createBucket(x: number, y: number, w: number, h: number): Item;
   removeItem(id: Id): void;
+  duplicateItem(id: Id): Item | null;
   restoreTrash(index: number): Item | null;
   emptyTrash(): void;
   startRename(id: Id): void;
@@ -938,6 +939,19 @@ export function createView(
       syncStrings();
       commit();
       if (removed) hooks.deleted?.(labelOf(removed));
+    },
+    duplicateItem(id) {
+      if (!board.items[id]) return null;
+      hooks.beforeChange?.();
+      const copy = duplicateTree(board, id, () => newId('d'));
+      if (!copy) return null;
+      const created = [copy, ...descendantsOf(board, copy.id)];
+      for (const item of created) {
+        drawn.set(item.id, makeEl(item));
+      }
+      setSelected(copy.id);
+      commit(copy.id);
+      return copy;
     },
     restoreTrash(index) {
       hooks.beforeChange?.();

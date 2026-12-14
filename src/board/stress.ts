@@ -1,5 +1,6 @@
 import type { Board, Item, Link } from './types';
 import { starterLists } from './lists';
+import { TINTS } from './tints';
 
 /** Builds a 300-note, 30-bucket stress board nested 4 deep (~20,000 units wide). */
 export function stressBoard(): Board {
@@ -7,7 +8,10 @@ export function stressBoard(): Board {
   const buckets: Item[] = [];
 
   const addBucket = (id: string, title: string, parent: string | null, x: number, y: number, w: number, h: number) => {
+    const idx = buckets.length;
     const b: Item = { id, kind: 'bucket', title, parent, x, y, w, h };
+    if (idx > 0 && idx % 3 === 0) b.color = TINTS[idx % TINTS.length].key;
+    if (idx > 0 && idx % 6 === 0) b.clear = true;
     items[id] = b;
     buckets.push(b);
     return b;
@@ -98,6 +102,8 @@ export function stressBoard(): Board {
       note.sized = true;
       note.face = { halign: 'left', valign: 'top', size: 18, wrap: 'wrap' };
     }
+    if (i % 4 === 0) note.color = TINTS[i % TINTS.length].key;
+    if (i % 8 === 0) note.clear = true;
     items[id] = note;
   }
 

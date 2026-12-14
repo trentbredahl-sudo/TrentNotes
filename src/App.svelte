@@ -715,6 +715,12 @@
             formatOpen = true;
           }
         : undefined}
+      onDuplicate={() => {
+        const id = m.id;
+        closeMenu(false);
+        const copy = view?.duplicateItem(id);
+        if (copy) view?.focusItem(copy.id);
+      }}
       onFitToText={m.kind === 'note' && m.sized
         ? () => {
             const id = m.id;
