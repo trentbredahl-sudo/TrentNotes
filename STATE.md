@@ -1,14 +1,33 @@
 # STATE
 
 ## Now
-Plan 4 (Chunks A and B, ending at Stop 2) is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 2 for the owner to test colours, see-through fills, double-tap canvas capture, phone layout, and Duplicate on PC and phone.
+Plan 5 Chunk A is complete and verified in Chrome at 1280x800 and 375x812. Stopping at Stop 1 for the owner to test multi-select, pad text drag-out and the phone Enter fix on PC and phone.
 
 ## Next
-Plan 5 is written and ready for a fresh session:
-- `PLAN-5.md` (index)
-- `PLAN-5A.md` (Chunk A: multi-select, pad text drag-out, hide hold-menu header, mobile top-bar Enter fix)
-- `PLAN-5B.md` (Chunk B: Google Drive for Desktop live sync server for PC and phone, plus validated LLM CLI helper)
-Start the next session with `PLAN-5A.md` after the owner finishes testing Plan 4 on PC and phone.
+- Owner tests Chunk A on a real Android phone (see "Not verified" below).
+- Before building `PLAN-5B.md` (Drive sync and LLM CLI), review it with the owner. Known gaps: the phone only syncs through the PC server on home Wi-Fi; `/api/sync` has no auth and is open to the LAN; it names `exportMarkdown` but the function is `boardToMarkdown`; where `rev` is stored and what a stale `baseRev` returns (409) are unspecified; loading a remote board must reset undo and must not land mid-drag or mid-edit; the CLI's way to run TypeScript is unsettled.
+
+## Plan 5, Chunk A (done, verified in browser on 2026-12-13)
+- Settled choices are recorded at the top of `PLAN-5A.md` ("Choices settled before building").
+- A1: Removed the hold-menu header (title and path; the menu keeps `aria-label`). Phone Enter fix: the Portal and Pad buttons are `type="button"` and never disabled (`aria-disabled` plus a guard), and Enter that is not composing (not `isComposing`, not keyCode 229) submits with the last-used kind.
+- A2: Added pure `src/board/select.ts` (`itemsInBox`, `topLevelOf`, `primaryOf`, `deepestFirst`, `applyBulkMove`, `applyBulkResize`, `matchSize`) and `tests/select.test.ts` (10 tests).
+- A3: `view.ts` keeps a selection set plus a primary (`getSelectedIds`, `setSelection`, `toggleSelected`; `getSelected` still returns the primary). With 2 or more selected, `.board.multi` hides knots and every handle except the primary's. Double tap then drag on empty canvas or a bucket body draws a `.marquee` box that selects items fully inside; double tap without moving still opens the new note prompt. Shift+click adds or removes. Delete and the menu's Delete trash the whole selection deepest first as one undo step ("Deleted N items.").
+- A4: Dragging or arrow-moving any selected item moves the top-level selected items together (snap uses the held item's box, one undo step). The primary's handle resizes the group by the same change from each start size. **Same size** shows in `.tools` (and the phone's bottom row) with 2 or more notes selected. Format applies to every selected note (`setFaceMany`, says "Changes apply to N selected notes", hides Fit to text). Menu colour and See-through apply to the whole selection (`setTintMany`).
+- A5: In the pad editor, dragging selected text onto the canvas (PC) makes a new pad at the drop point; a **New pad from selection** button shows under the editor while text is selected (all screen sizes). Both close the editor and change the source plus add the pad as one undo step (`view.splitPad`), joining the leftover text with one space.
+- Also fixed: focus from a pointer press no longer selects (it broke Shift+click); the phone note field minimum is now 72px so Pad no longer slides under the Add to picker at 375px.
+
+### Verified (Plan 5, Chunk A)
+- Automated: `npm test` (82 tests across 17 files), `npm run check` (0 errors, 0 warnings), and `npm run build` pass (JS 550.42 kB, 178.53 kB gzip).
+- Chrome 1280x800 and 375x812 (0 console errors):
+  - Phone Enter: Pad click, Enter, and a keyCode 229 keydown followed by form submit all create a pad.
+  - Marquee selects 3 notes (top-left is primary); group drag moves all 3; Same size matches the primary; Undo restores sizes; group resize grows both selected notes by the same amount and neighbours settle.
+  - Shift+click two notes, Delete: "Deleted 2 items.", trash 2; one Ctrl+Z restores both.
+  - Right-click menu on a 2-item selection: Sage colour lands on both. Format shows "Format 2 notes" and Square applies to both.
+  - Pad text: real mouse drag of a selected word onto the canvas makes a new pad there and removes the word once; the button works at both sizes; one Undo restores the single original pad.
+
+### Not verified (Plan 5, Chunk A)
+- Real Android phone: double tap then drag with a finger (no browser zoom), hold menu on a selection, the button while the soft keyboard is up, and soft keyboard Enter in the top bar (Gboard and others).
+- Note: the browser pane pauses animation while hidden, so springs only settle when it is on screen. This is not an app bug.
 
 ## Plan 4, Chunk B (done, verified in browser on 2026-12-13)
 - B1: Added `Tint` type and optional `color` and `clear` fields on `Item` in `src/board/types.ts`, added pure `src/board/tints.ts`, validated both fields in `src/board/storage.ts`, and added round-trip validation tests in `tests/storage.test.ts`.

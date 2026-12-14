@@ -759,10 +759,34 @@ export function createView(
     ta.style.top = top + 'px';
     ta.style.width = w + 'px';
     ta.style.height = h + 'px';
+
+    // Selected text can leave as a new pad: by dragging it onto the canvas (PC),
+    // or with this button, which also works on phones where text can't be dragged out.
+    const split = document.createElement('button');
+    split.type = 'button';
+    split.className = 'pad-split';
+    split.textContent = 'New pad from selection';
+    split.hidden = true;
+    const below = top + h + 6 + 44 <= height - 8;
+    split.style.left = left + 'px';
+    split.style.top = (below ? top + h + 6 : Math.max(8, top - 50)) + 'px';
+
     let done = false;
+    let dragRange: { start: number; end: number } | null = null;
+    const syncSplit = (): void => {
+      split.hidden = done || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta;
+    };
+    const onSelectionChange = (): void => syncSplit();
+    const cleanup = (): void => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      root.removeEventListener('dragover', onDragOver);
+      root.removeEventListener('drop', onDrop);
+      split.remove();
+    };
     const finish = (save: boolean): void => {
       if (done) return;
       done = true;
+      cleanup();
       const v = ta.value.trimEnd();
       if (save && v.trim() && v !== item.title) {
         hooks.beforeChange?.();
@@ -774,6 +798,58 @@ export function createView(
       renaming = false;
       commit(id);
     };
+    /** Closes the editor and moves text [start, end) into a new pad at a world point, as one undo step. */
+    const splitOut = (start: number, end: number, worldX: number, worldY: number): void => {
+      if (done) return;
+      const text = ta.value.slice(start, end);
+      if (!text.trim()) return;
+      // Join what is left with at most one space where the text came out.
+      const before = ta.value.slice(0, start).replace(/[ \t]+$/, '');
+      const after = ta.value.slice(end).replace(/^[ \t]+/, '');
+      const sep = before && after && !before.endsWith('\n') && !after.startsWith('\n') ? ' ' : '';
+      const rest = before + sep + after;
+      done = true;
+      cleanup();
+      ta.remove();
+      renaming = false;
+      splitPad(id, rest, text, worldX, worldY);
+    };
+    function onDragOver(e: DragEvent): void {
+      if (!dragRange || e.target === ta || !e.dataTransfer) return;
+      e.preventDefault();
+      // Copy, not move: the browser must not also cut the text from the editor.
+      e.dataTransfer.dropEffect = 'copy';
+    }
+    function onDrop(e: DragEvent): void {
+      if (!dragRange || e.target === ta) return;
+      e.preventDefault();
+      const r = root.getBoundingClientRect();
+      const p = screenToWorld(camera, e.clientX - r.left, e.clientY - r.top);
+      const { start, end } = dragRange;
+      dragRange = null;
+      splitOut(start, end, p.x, p.y);
+    }
+    ta.addEventListener('dragstart', () => {
+      dragRange = { start: ta.selectionStart, end: ta.selectionEnd };
+    });
+    ta.addEventListener('dragend', () => {
+      dragRange = null;
+    });
+    root.addEventListener('dragover', onDragOver);
+    root.addEventListener('drop', onDrop);
+    document.addEventListener('selectionchange', onSelectionChange);
+    ta.addEventListener('select', syncSplit);
+    ta.addEventListener('keyup', syncSplit);
+    ta.addEventListener('pointerup', syncSplit);
+    // Keep the editor focused, so pressing the button does not save and close it first.
+    split.addEventListener('pointerdown', (e) => e.preventDefault());
+    split.addEventListener('mousedown', (e) => e.preventDefault());
+    split.addEventListener('click', () => {
+      const src = board.items[id];
+      if (!src) return;
+      // The new pad goes just below the one being edited; settle makes room.
+      splitOut(ta.selectionStart, ta.selectionEnd, src.x + src.w / 2, src.y + src.h + GAP + PAD_H / 2);
+    });
     ta.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -786,6 +862,7 @@ export function createView(
     });
     ta.addEventListener('blur', () => finish(true));
     root.appendChild(ta);
+    root.appendChild(split);
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);
   }
