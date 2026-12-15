@@ -29,8 +29,8 @@ export function decide({ knownSha, remoteSha, dirty, localIsSeed }: SyncInput): 
 export function isSeedLike(board: Board): boolean {
   const ids = Object.keys(board.items).sort();
   if (ids.join(',') !== 'n1,n2,n3') return false;
-  const titles = ['Drag me', 'Drag empty space to pan', 'Wheel or pinch to zoom'];
-  if (!ids.every((id, i) => board.items[id].title === titles[i])) return false;
+  const titles = [['Drag me'], ['One finger or middle drag to pan', 'Drag empty space to pan'], ['Wheel or pinch to zoom']];
+  if (!ids.every((id, i) => titles[i].includes(board.items[id].title))) return false;
   return board.trash.length === 0 && board.links.length === 0;
 }
 

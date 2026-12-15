@@ -52,6 +52,7 @@
       onForget: () => void;
     };
     boards: {
+      onReorder: (list: BoardMeta[]) => void;
       list: BoardMeta[]; // all, including ones in the bin
       openId: string;
       onSwitch: (id: string) => void;
@@ -98,7 +99,6 @@
     boards,
   }: Props = $props();
 
-  const liveBoards = $derived(boards.list.filter((b) => b.deletedAt === undefined));
   const binBoards = $derived(
     boards.list.filter((b) => b.deletedAt !== undefined).sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0)),
   );
@@ -194,7 +194,8 @@
   </div>
   {#if tab === 'tree'}
     <BoardPicker
-      boards={liveBoards}
+      list={boards.list}
+      onReorder={boards.onReorder}
       openId={boards.openId}
       onSwitch={boards.onSwitch}
       onCreate={boards.onCreate}

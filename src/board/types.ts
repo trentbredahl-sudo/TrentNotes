@@ -6,7 +6,7 @@ export interface Face {
   shape: 'rect' | 'round';
   halign: 'left' | 'center' | 'right';
   valign: 'top' | 'middle' | 'bottom';
-  size: number; // font size in world px, 10 to 48
+  size: number; // font size in world px, 1 to 48
   wrap: 'clip' | 'wrap';
 }
 
@@ -34,6 +34,15 @@ export interface OptionList {
   options: string[];
 }
 
+/** A picture on a note. The file itself never changes; a crop only says which part is shown. */
+export interface Pic {
+  id: string; // the file's name without its ending, made from its contents
+  type: 'png' | 'jpeg' | 'webp' | 'gif';
+  w: number; // the original's size in px
+  h: number;
+  crop?: { x: number; y: number; w: number; h: number }; // in px of the original
+}
+
 export interface Item {
   id: Id;
   kind: 'note' | 'bucket';
@@ -50,6 +59,7 @@ export interface Item {
   color?: Tint; // notes and buckets; missing means default colour
   clear?: true; // notes and buckets; present means see-through fill
   locked?: true; // notes and buckets; present means it cannot be moved or resized
+  pic?: Pic; // notes only; present means the note shows a picture and its title is the description
   flow?: true; // notes only; present means it shows a Next button that moves it along its bucket's flow arrow
 }
 

@@ -59,7 +59,8 @@
             : fallback.fontSize,
         snap: typeof parsed?.snap === 'boolean' ? parsed.snap : fallback.snap,
         lockAll: parsed?.lockAll === true,
-        grid: isGridSize(parsed?.grid) ? parsed.grid : DEFAULT_GRID,
+        // Grid choices saved before medium became the default are dropped once (no gridV yet).
+        grid: parsed?.gridV === 2 && isGridSize(parsed?.grid) ? parsed.grid : DEFAULT_GRID,
         kind: parsed?.kind === 'pad' ? 'pad' : 'portal',
       };
     } catch {
@@ -204,7 +205,7 @@
   }
 
   function restoreBoard(id: string) {
-    setIndex(boardIndex.map((m) => (m.id === id ? { id: m.id, name: m.name, updated: Date.now() } : m)));
+    setIndex(boardIndex.map((m) => (m.id === id ? { ...m, deletedAt: undefined, updated: Date.now() } : m)));
     switchBoard(id);
   }
 
@@ -238,7 +239,7 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, lockAll: lockAllOn, grid, kind: addKind }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: desktopPanelOpen, fontSize, snap: snapOn, lockAll: lockAllOn, grid, gridV: 2, kind: addKind }));
     } catch {
       // Ignore storage errors for UI prefs.
     }
@@ -997,6 +998,7 @@
       onRename: renameBoard,
       onDelete: deleteBoard,
       onRestore: restoreBoard,
+      onReorder: (list) => setIndex(list),
     }}
   />
   {#if openNoteData}

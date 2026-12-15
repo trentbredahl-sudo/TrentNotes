@@ -4,8 +4,8 @@ import type { Face, Item } from './types';
 export const MIN_SIZE = 1;
 export const MAX_SIZE = 48;
 
-/** New notes start with small text; zoom in to read. The old default was 15. */
-export const DEFAULT_SIZE = 8;
+/** New notes start with small text; zoom in to read. Earlier defaults were 15, then 8. */
+export const DEFAULT_SIZE = 4;
 
 export const PORTAL_FACE: Face = { shape: 'round', halign: 'left', valign: 'middle', size: DEFAULT_SIZE, wrap: 'clip' };
 export const PAD_FACE: Face = { shape: 'round', halign: 'center', valign: 'middle', size: DEFAULT_SIZE, wrap: 'wrap' };

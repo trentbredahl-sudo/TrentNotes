@@ -22,7 +22,7 @@ type Part = 'title' | 'handle' | 'knot' | 'check' | null;
 
 type Mode =
   | { kind: 'none' }
-  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number; second: boolean; line: number }
+  | { kind: 'press'; id: Id | null; part: Part; startX: number; startY: number; second: boolean; mouse: boolean; line: number }
   | { kind: 'pan'; lastX: number; lastY: number }
   | { kind: 'marquee'; startX: number; startY: number }
   | { kind: 'drag'; id: Id; startX: number; startY: number; itemX: number; itemY: number; group: Id[] }
@@ -153,7 +153,8 @@ export function attachInput(view: View): () => void {
   function onDown(e: PointerEvent): void {
     lastPointerType = e.pointerType || 'mouse';
     if (isUiTarget(e.target)) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const mouse = e.pointerType === 'mouse';
+    if (mouse && e.button !== 0 && e.button !== 1) return;
     const p = local(e);
     pointers.set(e.pointerId, p);
     root.setPointerCapture(e.pointerId);
@@ -163,6 +164,13 @@ export function attachInput(view: View): () => void {
       return;
     }
     if (pointers.size > 2) return;
+    if (mouse && e.button === 1) {
+      // Middle mouse button: move the view from anywhere, even over a note.
+      e.preventDefault();
+      mode = { kind: 'pan', lastX: p.x, lastY: p.y };
+      root.classList.add('panning');
+      return;
+    }
     if (view.drawMode) {
       mode = { kind: 'draw', startX: p.x, startY: p.y, curX: p.x, curY: p.y };
       return;
@@ -179,7 +187,7 @@ export function attachInput(view: View): () => void {
       blank &&
       performance.now() - lastBlankTap.time < DOUBLE_TAP_MS &&
       Math.hypot(p.x - lastBlankTap.x, p.y - lastBlankTap.y) <= 24;
-    mode = { kind: 'press', id, part, startX: p.x, startY: p.y, second, line };
+    mode = { kind: 'press', id, part, startX: p.x, startY: p.y, second, mouse, line };
     if (id && part !== 'knot' && part !== 'handle' && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
       cancelHold();
       const cx = e.clientX;
@@ -264,6 +272,9 @@ export function attachInput(view: View): () => void {
           group: group ?? [item.id],
         };
         view.setHeld(item.id);
+      } else if (mode.mouse) {
+        // Mouse: dragging the empty canvas (or a locked item) draws a selection box. Fingers pan.
+        mode = { kind: 'marquee', startX: mode.startX, startY: mode.startY };
       } else {
         mode = { kind: 'pan', lastX: mode.startX, lastY: mode.startY };
       }
@@ -366,6 +377,7 @@ export function attachInput(view: View): () => void {
     pointers.delete(e.pointerId);
     if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
     const finished = e.type === 'pointerup';
+    root.classList.remove('panning');
 
     const shiftTarget =
       mode.kind === 'press' && finished && e.shiftKey && mode.id
@@ -596,6 +608,12 @@ export function attachInput(view: View): () => void {
     if (id && !view.getSelectedIds().includes(id) && !isUiTarget(e.target)) view.setSelected(id);
   }
 
+  /** The middle button starts the browser's autoscroll (and pastes on Linux) unless stopped here. */
+  function onMouseDown(e: MouseEvent): void {
+    if (e.button === 1 && !isUiTarget(e.target)) e.preventDefault();
+  }
+
+  root.addEventListener('mousedown', onMouseDown);
   root.addEventListener('pointerdown', onDown);
   root.addEventListener('pointermove', onMove);
   root.addEventListener('pointerup', onUp);
@@ -607,6 +625,7 @@ export function attachInput(view: View): () => void {
 
   return () => {
     cancelHold();
+    root.removeEventListener('mousedown', onMouseDown);
     root.removeEventListener('pointerdown', onDown);
     root.removeEventListener('pointermove', onMove);
     root.removeEventListener('pointerup', onUp);

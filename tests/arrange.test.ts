@@ -100,7 +100,7 @@ describe('flow', () => {
     );
     moveIntoBucket(b, 'n', 'b');
     expect(b.items.n.parent).toBe('b');
-    expect(b.items.n.x).toBe(300 + PAD);
+    expect(b.items.n.x).toBe(300 + 2 * PAD); // the first card starts two pads in, on the medium grid
     expect(b.items.n.y).toBe(42 + 42 + GAP);
   });
 

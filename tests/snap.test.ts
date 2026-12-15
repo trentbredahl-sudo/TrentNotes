@@ -3,8 +3,8 @@ import { snapMove, snapResize, snapStep, snapValue } from '../src/board/snap';
 import { gridSize, setGridSize } from '../src/board/grid';
 
 describe('snap', () => {
-  it('starts on the small grid', () => {
-    expect(gridSize()).toBe(7);
+  it('starts on the medium grid', () => {
+    expect(gridSize()).toBe(14);
   });
 
   it('step doubles as zoom drops', () => {
@@ -23,8 +23,7 @@ describe('snap', () => {
     setGridSize(112);
     expect(snapStep(1)).toBe(112);
     setGridSize(13);
-    expect(gridSize()).toBe(7);
-    setGridSize(14);
+    expect(gridSize()).toBe(14);
   });
 
   it('snaps to grid when no neighbours are in range', () => {

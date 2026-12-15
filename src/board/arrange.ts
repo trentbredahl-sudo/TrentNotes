@@ -21,8 +21,8 @@ export function cardsOf(board: Board, bucketId: Id): Item[] {
   return childrenOf(board, bucketId).filter((i) => i.kind === 'note');
 }
 
-/** Top to bottom in rows, then left to right inside each row. */
-export function readingOrder(items: Item[]): Item[] {
+/** Items grouped into rows, top to bottom, each row left to right. */
+export function readingRows(items: Item[]): Item[][] {
   const byY = [...items].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2) || a.x - b.x);
   const rows: Item[][] = [];
   for (const it of byY) {
@@ -32,7 +32,12 @@ export function readingOrder(items: Item[]): Item[] {
     if (row && Math.abs(cy - (row[0].y + row[0].h / 2)) < row[0].h / 2) row.push(it);
     else rows.push([it]);
   }
-  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
+  return rows.map((r) => r.sort((a, b) => a.x - b.x));
+}
+
+/** Top to bottom in rows, then left to right inside each row. */
+export function readingOrder(items: Item[]): Item[] {
+  return readingRows(items).flat();
 }
 
 /**
@@ -197,16 +202,23 @@ export function dropInSlot(order: (Id | null)[], id: Id, to: number): (Id | null
   return next;
 }
 
+/** Where the next card in a bucket goes: under the cards there, in line with the leftmost one. */
+export function nextCardSpot(board: Board, bucket: Item, skip?: Id): { x: number; y: number } {
+  const kids = childrenOf(board, bucket.id).filter((k) => k.id !== skip);
+  // An empty bucket starts two pads in, which keeps cards on the medium grid.
+  if (!kids.length) return { x: bucket.x + 2 * PAD, y: bucket.y + HEADER + 2 * PAD };
+  return { x: Math.min(...kids.map((k) => k.x)), y: Math.max(...kids.map((k) => k.y + k.h)) + GAP };
+}
+
 /**
  * Moves a card into another bucket (a flow step): it keeps its size and goes below the cards
- * already there, at the left edge. The caller settles the board afterwards.
+ * already there, in line with them. The caller settles the board afterwards.
  */
 export function moveIntoBucket(board: Board, id: Id, bucketId: Id): void {
   const item = board.items[id];
   const bucket = board.items[bucketId];
   if (!item || !bucket || bucket.kind !== 'bucket' || item.id === bucketId) return;
-  const kids = childrenOf(board, bucketId).filter((k) => k.id !== id);
-  const top = kids.length ? Math.max(...kids.map((k) => k.y + k.h)) + GAP : bucket.y + HEADER + PAD;
-  moveItem(board, id, bucket.x + PAD - item.x, top - item.y);
+  const spot = nextCardSpot(board, bucket, id);
+  moveItem(board, id, spot.x - item.x, spot.y - item.y);
   item.parent = bucketId;
 }

@@ -130,7 +130,7 @@ body {
   display: flex;
   overflow: hidden;
   /* In em of the note's text size, so tiny text gets tiny margins (fitSize in face.ts matches). */
-  font-size: var(--fs, 8px);
+  font-size: var(--fs, 4px);
   padding: 0.25em 0.9em;
   border-radius: inherit;
 }
@@ -163,7 +163,7 @@ body {
 }
 
 .board .note .face-text {
-  font-size: var(--fs, 8px);
+  font-size: var(--fs, 4px);
   line-height: 1.3;
   min-width: 0;
   max-width: 100%;
@@ -432,10 +432,11 @@ body {
   left: 50%;
   bottom: 0;
   transform: translate(-50%, 50%);
-  height: 11px;
-  padding: 0 5px;
+  height: 7px;
+  padding: 0 4px;
   font: inherit;
-  font-size: 6px;
+  font-size: 4px;
+  line-height: 1;
   font-weight: 600;
   color: var(--accent);
   background: var(--bar);
@@ -479,6 +480,13 @@ body {
 
 .board.drawing {
   cursor: crosshair;
+}
+
+/* Middle mouse button held: the view is being moved. */
+.board.panning,
+.board.panning .note,
+.board.panning .bucket-title {
+  cursor: grabbing;
 }
 
 .board .rubber {

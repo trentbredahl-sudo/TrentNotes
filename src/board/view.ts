@@ -15,14 +15,14 @@ import {
 import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, type Pt } from './strings';
 import { clampZoom, fitCamera, screenToWorld, worldToScreen } from './camera';
 import { SHRINK, shrinkBoard } from './compact';
-import { adoptInto, bucketAt, centreOf, childrenOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
+import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { parsePadLines, toggleCheckLine } from './checks';
 import { DEFAULT_SIZE, faceOf, fitSize, setFace as applyFacePatch } from './face';
 import { FIT_GRID_MAX, gridSize, setGridSize } from './grid';
-import { dropInSlot, moveIntoBucket, nearestSlot, placeInSlot, sortBucket, type Layout, type Slot } from './arrange';
-import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, PAD, settle } from './settle';
+import { dropInSlot, moveIntoBucket, nearestSlot, nextCardSpot, placeInSlot, sortBucket, type Layout, type Slot } from './arrange';
+import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, settle } from './settle';
 
 interface Drawn {
   el: HTMLElement;
@@ -167,7 +167,7 @@ export interface View {
 
 const NOTE_H = 21;
 const PAD_W = 98;
-const PAD_H = 56;
+const PAD_H = 35;
 const OVERLAY_MS = 180;
 // Near critical damping (2 * sqrt(stiffness)): things arrive without bouncing past.
 const CAMERA_SPRING = { stiffness: 120, damping: 22 };
@@ -1217,13 +1217,10 @@ export function createView(
       const bucket = parentId ? board.items[parentId] : null;
       if (bucket && bucket.kind === 'bucket') {
         // Place it under the bucket's existing children and let settle grow the bucket.
-        const kids = childrenOf(board, bucket.id);
-        const bottom = kids.length
-          ? Math.max(...kids.map((k) => k.y + k.h)) + GAP
-          : bucket.y + HEADER + PAD;
+        const spot = nextCardSpot(board, bucket);
         item.parent = bucket.id;
-        item.x = bucket.x + PAD;
-        item.y = bottom;
+        item.x = spot.x;
+        item.y = spot.y;
         add(item, true);
       } else {
         add(item);

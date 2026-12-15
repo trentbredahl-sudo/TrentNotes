@@ -11,6 +11,7 @@
 //   node tools/board.mjs drop <text>                            (Home board's Drop box)
 //   node tools/board.mjs transfer <fromBoard> <card> <toBoard> <bucket>
 //   node tools/board.mjs new <name>                              (a new project board)
+//   node tools/board.mjs tidy <board>|--all                      (text 4, medium grid, matching columns and rows)
 //
 // <board> is a board id or name. <card> is a card title (exact, else a unique part of it).
 // Options: --data <dir> (default C:/GeneralProjects/TrentNotesData), --no-push (save and commit only),
@@ -58,6 +59,7 @@ function parseArgs(argv) {
     if (a === '--no-push') opts.noPush = true;
     else if (a === '--no-pull') opts.noPull = true;
     else if (a === '--user-approved') opts.approved = true;
+    else if (a === '--all') opts.all = true;
     else if (a === '--data') opts.data = argv[++i];
     else if (a === '--goal') opts.goal = argv[++i];
     else if (a === '--date') opts.date = argv[++i];
@@ -270,6 +272,19 @@ switch (cmd) {
     console.log(id);
     break;
   }
+  case 'tidy': {
+    if (!opts.all && rest.length < 1) fail('tidy <board>, or tidy --all');
+    pull();
+    const { tidyBoard } = await import('../src/board/tidy.ts');
+    const ids = opts.all ? liveBoards(readIndex()).map((m) => m.id) : [boardId(rest[0])];
+    for (const id of ids) {
+      const board = readBoard(id);
+      tidyBoard(board);
+      writeBoard(id, board);
+    }
+    save(opts.all ? 'Tidy every board' : `Tidy ${rest[0]}`);
+    break;
+  }
   default:
-    fail('Commands: list, show, add, move, note, state, drop, transfer, new. See the top of tools/board.mjs.');
+    fail('Commands: list, show, add, move, note, state, drop, transfer, new, tidy. See the top of tools/board.mjs.');
 }

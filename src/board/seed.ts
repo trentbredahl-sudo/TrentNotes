@@ -15,7 +15,7 @@ export function seedBoard(): Board {
   });
   const items = [
     note('n1', 'Drag me', -60, -60, 92),
-    note('n2', 'Drag empty space to pan', 60, 10, 200),
+    note('n2', 'One finger or middle drag to pan', 60, 10, 200),
     note('n3', 'Wheel or pinch to zoom', -140, 70, 190),
   ];
   const board: Board = { version: 3, items: {}, trash: [], links: [], lists: starterLists() };
