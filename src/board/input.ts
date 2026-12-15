@@ -1,6 +1,7 @@
 import type { Camera, Id } from './types';
 import { cameraKeeping, clampZoom, screenToWorld, worldToScreen, zoomAt } from './camera';
 import { descendantsOf, moveItem, reparent } from './model';
+import { aspectOf } from './pics';
 import { MIN_BUCKET_H, MIN_BUCKET_W, MIN_NOTE_H, MIN_NOTE_W } from './settle';
 import { applyBulkMove, applyBulkResize, itemsInBox, primaryOf, topLevelOf } from './select';
 import { snapMove, snapResize, snapStep, snapValue, type Box } from './snap';
@@ -360,6 +361,7 @@ export function attachInput(view: View): () => void {
         item.h = Math.max(minH, rawH);
         view.setSnapAid(null);
       }
+      if (item.pic) item.h = Math.max(minH, item.w / aspectOf(item.pic));
       if (item.kind === 'note') item.sized = true;
       view.wake(item.id);
     } else if (mode.kind === 'string') {

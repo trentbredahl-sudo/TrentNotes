@@ -5,6 +5,7 @@ import { isTint } from './tints';
 import { MAX_SIZE, MIN_SIZE } from './face';
 import { isPriority } from './priority';
 import { sanitizeAsks } from './asks';
+import { sanitizePic } from './pics';
 import { defaultIndex, MAIN_ID, validateIndex, type BoardMeta } from './boards';
 
 export const BOARD_KEY = 'tna.board.v1';
@@ -192,6 +193,8 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
     if (isPriority(raw.priority)) item.priority = raw.priority;
     const asks = sanitizeAsks(raw.asks);
     if (asks) item.asks = asks;
+    const pic = sanitizePic(raw.pic);
+    if (pic) item.pic = pic;
     const face = sanitizeFace(raw.face);
     if (face) item.face = face;
     if (raw.sized === true) item.sized = true;

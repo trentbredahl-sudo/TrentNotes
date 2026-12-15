@@ -2,11 +2,12 @@
 // Files: boards.json (the board list), board.json (the first board), boards/<id>.json (the others),
 // plus a readable state.md / boards/<id>.md next to each.
 // Rules: never overwrite unsynced work without asking; the copy that loses a conflict is backed up first.
-import type { Board } from '../board/types';
+import type { Board, Pic } from '../board/types';
 import { validateBoard } from '../board/storage';
 import { boardToMarkdown } from '../board/markdown';
 import { decide, hashText, isSeedLike, parseRepo } from '../board/sync';
 import { boardFile, MAIN_ID, mergeIndex, sameIndex, stateFile, validateIndex, type BoardMeta } from '../board/boards';
+import { picFile, picsOf } from '../board/pics';
 import { GitHubError, type RemoteFile, type RepoClient } from './github';
 
 export const SYNC_KEY = 'tna.sync';
@@ -38,6 +39,8 @@ export interface Saved {
   boards: Record<string, BoardSync>;
   indexSha: string | null;
   lastSyncAt: number | null;
+  /** Ids of pictures known to be in the repo. */
+  pictures?: string[];
 }
 
 export interface SyncStore {
@@ -54,6 +57,12 @@ export interface SyncHost {
   openId(): string;
   /** This device's copy of a board, or null when it has none. */
   getBoard(id: string): Board | null;
+  /** This device's picture files. Left out where pictures are not supported. */
+  pictures?: {
+    has(id: string): Promise<boolean>;
+    read(id: string): Promise<Uint8Array | null>;
+    store(id: string, type: Pic['type'], bytes: Uint8Array): Promise<void>;
+  };
   /** Replaces a board with the GitHub copy (the open one also loses its undo steps). */
   applyRemote(id: string, board: Board): void;
   /** True while something on the open board is held, being edited or typed in. A pull to it waits. */
@@ -99,6 +108,7 @@ export function readSaved(raw: unknown): Saved | null {
     boards,
     indexSha: str(p.indexSha),
     lastSyncAt: typeof p.lastSyncAt === 'number' ? p.lastSyncAt : null,
+    pictures: Array.isArray(p.pictures) ? p.pictures.filter((v): v is string => typeof v === 'string') : [],
   };
 }
 
@@ -334,6 +344,40 @@ export function createSyncController(opts: {
     throw new Stale();
   }
 
+  /**
+   * Sends pictures the repo lacks and fetches ones this device lacks. Files never change, so there is
+   * nothing to merge. One still missing on both sides is looked for again next time.
+   */
+  async function syncPictures(ids: string[]): Promise<void> {
+    const files = host.pictures;
+    if (!files || !client || !saved) return;
+    const sent = new Set(saved.pictures ?? []);
+    const seen = new Set<string>();
+    for (const id of ids) {
+      const board = host.getBoard(id);
+      if (!board) continue;
+      for (const pic of picsOf(board)) {
+        if (seen.has(pic.id)) continue;
+        seen.add(pic.id);
+        const here = await files.has(pic.id);
+        if (here && sent.has(pic.id)) continue;
+        if (here) {
+          const bytes = await files.read(pic.id);
+          if (!bytes) continue;
+          set({ phase: 'saving', message: null });
+          await client.addBytes(picFile(pic), bytes, `Picture from ${host.device()}`);
+        } else {
+          const bytes = await client.readBytes(picFile(pic));
+          if (!bytes) continue;
+          await files.store(pic.id, pic.type, bytes);
+        }
+        sent.add(pic.id);
+        saved.pictures = [...sent];
+        persist();
+      }
+    }
+  }
+
   async function cycle(): Promise<void> {
     if (!client || !saved || pending) return;
     if (current.phase !== 'saving') set({ phase: 'checking', message: null });
@@ -357,6 +401,7 @@ export function createSyncController(opts: {
       clearTimeout(retryTimer);
       retryTimer = setTimeout(() => void run(), BUSY_RETRY_MS);
     }
+    await syncPictures(ids);
     saved.lastSyncAt = now();
     persist();
     set({ phase: 'idle', message: null });

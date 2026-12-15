@@ -149,6 +149,35 @@ body {
   border-radius: inherit;
 }
 
+/* Pictures: the frame shows only the cropped part, the whole picture sits behind it. */
+.board .note .pic-frame {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.board .note .pic-frame.missing {
+  visibility: hidden;
+}
+
+.board .note .pic-frame img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+/* The selection ring is an inset shadow, which a picture would cover. */
+.board .note.has-pic.selected::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 calc(var(--hair) * 2) var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 .board .note[data-h='left'] .face {
   justify-content: flex-start;
   text-align: left;
@@ -510,10 +539,13 @@ body {
 /* Agent questions: a node on a short line under the note, inside the 7 unit gap between cards. */
 .board .note .ask-node {
   position: absolute;
-  left: 8px;
+  right: 14px;
   top: calc(100% + 1.5px);
+  display: grid;
+  place-items: center;
   min-width: 5.5px;
   height: 5.5px;
+  min-height: 0;
   padding: 0 1px;
   font: inherit;
   font-size: 4px;
@@ -530,7 +562,7 @@ body {
 .board .note .ask-node::before {
   content: '';
   position: absolute;
-  left: 2.4px;
+  right: 2.4px;
   bottom: 100%;
   width: 0.7px;
   height: 1.5px;

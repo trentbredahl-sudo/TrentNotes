@@ -25,7 +25,13 @@ function pinnedSet(board: Board, anchorId?: Id): Set<Id> {
   return s;
 }
 
-function pushGroup(board: Board, group: Item[], pinned: Set<Id>): boolean {
+/** The way an item was last pushed. Used only when plain pushing cannot find room. */
+interface Push {
+  alongX: boolean;
+  dir: number;
+}
+
+function pushGroup(board: Board, group: Item[], pinned: Set<Id>, pushed?: Map<Id, Push>): boolean {
   let changed = false;
   for (let i = 0; i < group.length; i++) {
     for (let j = i + 1; j < group.length; j++) {
@@ -37,22 +43,32 @@ function pushGroup(board: Board, group: Item[], pinned: Set<Id>): boolean {
       const aPinned = pinned.has(a.id);
       const bPinned = pinned.has(b.id);
       if (aPinned && bPinned) continue;
-      const alongX = ox < oy;
-      const dist = alongX ? ox : oy;
+      // An item already pushed passes the push on, the same way, instead of being pushed back.
+      const pa = aPinned ? undefined : pushed?.get(a.id);
+      const pb = bPinned ? undefined : pushed?.get(b.id);
+      const sameWay = !pa || !pb || (pa.alongX === pb.alongX && pa.dir === pb.dir);
+      const chain = aPinned || bPinned || !sameWay ? undefined : (pa ?? pb);
+      const alongX = chain ? chain.alongX : ox < oy;
       const aBefore = alongX ? a.x + a.w / 2 <= b.x + b.w / 2 : a.y + a.h / 2 <= b.y + b.h / 2;
       const sign = aBefore ? 1 : -1; // direction b moves
       // The pushed item moves at least the overlap and lands on a whole grid square,
       // so pushes never leave things slightly off the grid.
       const move = (item: Item, dir: number) => {
         const pos = alongX ? item.x : item.y;
-        const target = pos + dir * dist;
+        const other = item === a ? b : a;
+        const target = alongX
+          ? dir > 0 ? other.x + other.w + GAP : other.x - item.w - GAP
+          : dir > 0 ? other.y + other.h + GAP : other.y - item.h - GAP;
         const g = gridSize();
         const landed = dir > 0 ? Math.ceil(target / g - EPS) * g : Math.floor(target / g + EPS) * g;
         const amount = landed - pos;
         if (alongX) moveItem(board, item.id, amount, 0);
         else moveItem(board, item.id, 0, amount);
+        pushed?.set(item.id, { alongX, dir });
       };
-      if (bPinned) move(a, -sign);
+      // Both pushed the same way: the one further along goes on.
+      if (chain) move(pa && pb ? (sign === chain.dir ? b : a) : pa ? b : a, chain.dir);
+      else if (bPinned) move(a, -sign);
       else move(b, sign);
       changed = true;
     }
@@ -109,7 +125,17 @@ function growBuckets(board: Board): boolean {
 /** Grows buckets and pushes overlapping siblings apart. Never changes a parent. */
 export function settle(board: Board, anchorId?: Id): void {
   const pinned = pinnedSet(board, anchorId);
-  for (let pass = 0; pass < 10; pass++) {
+  const before = Object.values(board.items).map((i) => ({ i, x: i.x, y: i.y, w: i.w, h: i.h }));
+  if (passes(board, pinned, 10)) return;
+  // In a tight list an item can bounce between its neighbour and the anchor and never find room.
+  // Start again, and let each push carry on down the list.
+  for (const { i, x, y, w, h } of before) Object.assign(i, { x, y, w, h });
+  passes(board, pinned, 60, new Map());
+}
+
+/** Returns true once nothing overlaps. */
+function passes(board: Board, pinned: Set<Id>, limit: number, pushed?: Map<Id, Push>): boolean {
+  for (let pass = 0; pass < limit; pass++) {
     let changed = false;
     const groups = new Map<Id | null, Item[]>();
     for (const i of Object.values(board.items)) {
@@ -117,8 +143,9 @@ export function settle(board: Board, anchorId?: Id): void {
       g.push(i);
       groups.set(i.parent, g);
     }
-    for (const g of groups.values()) if (pushGroup(board, g, pinned)) changed = true;
+    for (const g of groups.values()) if (pushGroup(board, g, pinned, pushed)) changed = true;
     if (growBuckets(board)) changed = true;
-    if (!changed) break;
+    if (!changed) return true;
   }
+  return false;
 }

@@ -8,6 +8,8 @@ import { GitHubError, type RepoClient } from '../src/sync/github';
 /** An in-memory stand-in for one GitHub repo. */
 function fakeRepo(opts: { private?: boolean } = {}) {
   const files = new Map<string, { sha: string; text: string }>();
+  const pictures = new Map<string, Uint8Array>();
+  let adds = 0;
   let n = 0;
   let offline = false;
   const client: RepoClient = {
@@ -23,12 +25,21 @@ function fakeRepo(opts: { private?: boolean } = {}) {
       files.set(path, { sha: next, text });
       return next;
     },
+    async readBytes(path) {
+      if (offline) throw new GitHubError('network', 0);
+      return pictures.get(path) ?? null;
+    },
+    async addBytes(path, bytes) {
+      if (offline) throw new GitHubError('network', 0);
+      adds++;
+      if (!pictures.has(path)) pictures.set(path, bytes);
+    },
     async check() {
       if (offline) throw new GitHubError('network', 0);
       return { private: opts.private ?? true };
     },
   };
-  return { files, client, setOffline: (v: boolean) => (offline = v) };
+  return { files, pictures, adds: () => adds, client, setOffline: (v: boolean) => (offline = v) };
 }
 
 function memStore(): SyncStore {
@@ -54,6 +65,7 @@ function device(repo: ReturnType<typeof fakeRepo>, name: string, start: Board) {
     index: defaultIndex() as BoardMeta[],
     state: null as SyncState | null,
     busy: false,
+    pics: new Map<string, Uint8Array>(),
   };
   const ctl = createSyncController({
     host: {
@@ -64,6 +76,11 @@ function device(repo: ReturnType<typeof fakeRepo>, name: string, start: Board) {
       applyRemote: (id, b) => {
         if (id === 'main') d.board = b;
         else d.others[id] = b;
+      },
+      pictures: {
+        has: async (id) => d.pics.has(id),
+        read: async (id) => d.pics.get(id) ?? null,
+        store: async (id, _type, bytes) => void d.pics.set(id, bytes),
       },
       isBusy: () => d.busy,
       isVisible: () => true,
@@ -227,6 +244,33 @@ describe('sync controller', () => {
     expect(phone.others.trip.items.k1.title).toBe('Hotel');
     expect([...repo.files.keys()].some((k) => k.startsWith('conflicts/trip-'))).toBe(true);
     expect(phone.state?.phase).toBe('idle');
+  });
+
+  it('sends a picture once, and the other device fetches it', async () => {
+    const id = 'ab'.repeat(20);
+    const repo = fakeRepo();
+    const start = realBoard('A');
+    start.items.k0.pic = { id, type: 'jpeg', w: 10, h: 10 };
+    const pc = device(repo, 'PC', start);
+    pc.pics.set(id, new Uint8Array([1, 2, 255]));
+    await pc.ctl.connect('me/data', 'tok');
+    expect([...repo.pictures.keys()]).toEqual([`pictures/${id}.jpg`]);
+    await pc.ctl.syncNow();
+    expect(repo.adds()).toBe(1);
+
+    const phone = device(repo, 'phone', seedBoard());
+    await phone.ctl.connect('me/data', 'tok');
+    expect([...phone.pics.get(id)!]).toEqual([1, 2, 255]);
+    expect(repo.adds()).toBe(1); // fetched, so it is not sent back
+  });
+
+  it('a picture missing everywhere does not stop the sync', async () => {
+    const repo = fakeRepo();
+    const start = realBoard('A');
+    start.items.k0.pic = { id: 'cd'.repeat(20), type: 'png', w: 10, h: 10 };
+    const pc = device(repo, 'PC', start);
+    await pc.ctl.connect('me/data', 'tok');
+    expect(pc.state?.phase).toBe('idle');
   });
 
   it('reads sync state saved before boards existed', () => {

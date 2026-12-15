@@ -50,7 +50,10 @@ export function hashText(text: string, seed = 0): string {
 
 /** UTF-8 text to base64 (the GitHub contents API format). Safe for emoji and accents. */
 export function encodeText(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  return encodeBytes(new TextEncoder().encode(text));
+}
+
+export function encodeBytes(bytes: Uint8Array): string {
   let bin = '';
   const step = 0x8000;
   for (let i = 0; i < bytes.length; i += step) {
@@ -61,10 +64,14 @@ export function encodeText(text: string): string {
 
 /** base64 (GitHub may wrap it with newlines) to UTF-8 text. */
 export function decodeText(b64: string): string {
+  return new TextDecoder().decode(decodeBytes(b64));
+}
+
+export function decodeBytes(b64: string): Uint8Array {
   const bin = atob(b64.replace(/\s+/g, ''));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
 /** Parses "owner/name" (also accepts a pasted github.com URL). Returns null when it is not a repo. */

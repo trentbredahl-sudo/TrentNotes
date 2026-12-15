@@ -5,6 +5,7 @@
 import type { Board, Id, Item } from './types';
 import { childrenOf, moveItem } from './model';
 import { readingRows } from './arrange';
+import { nextInFlow } from './links';
 import { DEFAULT_SIZE } from './face';
 import { HEADER, settle } from './settle';
 
@@ -91,6 +92,31 @@ export function resetTextSize(board: Board): number {
   return n;
 }
 
+/** Rows as they look on the board, except that a flow always stays together, in order, where it starts. */
+function rowsWithFlows(board: Board, top: Item[]): Item[][] {
+  const rows = readingRows(top);
+  const ids = new Set(top.map((i) => i.id));
+  const next = new Map<Id, Id>();
+  for (const i of top) {
+    const to = nextInFlow(board, i.id);
+    if (to && ids.has(to)) next.set(i.id, to);
+  }
+  const targets = new Set(next.values());
+  const placed = new Set<Id>();
+  for (const head of top) {
+    if (!next.has(head.id) || targets.has(head.id)) continue;
+    const chain: Item[] = [];
+    for (let id: Id | undefined = next.get(head.id); id && !placed.has(id); id = next.get(id)) {
+      placed.add(id);
+      chain.push(board.items[id]);
+    }
+    for (const r of rows) for (const c of chain) if (r.includes(c)) r.splice(r.indexOf(c), 1);
+    const row = rows.find((r) => r.includes(head))!;
+    row.splice(row.indexOf(head) + 1, 0, ...chain);
+  }
+  return rows.filter((r) => r.length > 0);
+}
+
 /**
  * Tidies a whole board. Top-level things keep their rows and their order in each row; rows become
  * columns of shared widths, and a wide pad or bucket alone in its row spans the board.
@@ -100,7 +126,7 @@ export function tidyBoard(board: Board): void {
   const top = childrenOf(board, null);
   if (!top.length) return;
   // Measured before anything changes size: which things share a row, and which span the board.
-  const rows = readingRows(top);
+  const rows = rowsWithFlows(board, top);
   const rowWidth = (r: Item[]) => Math.max(...r.map((i) => i.x + i.w)) - Math.min(...r.map((i) => i.x));
   const widest = Math.max(...rows.map(rowWidth));
   const spans = new Set<Id>(rows.filter((r) => r.length === 1 && r[0].w >= widest * 0.6).map((r) => r[0].id));

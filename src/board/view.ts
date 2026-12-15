@@ -1,4 +1,4 @@
-import type { Ask, Block, Board, Camera, Face, Id, Item, Link, OptionList, Tint } from './types';
+import type { Ask, Block, Board, Camera, Face, Id, Item, Link, OptionList, Pic, Tint } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
@@ -20,6 +20,8 @@ import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { parsePadLines, toggleCheckLine } from './checks';
 import { askState } from './asks';
+import { aspectOf, newPicSize, placePic, type Rect } from './pics';
+import { pictureUrl, whenPictureArrives } from '../pictures';
 import { PRIORITY_NAMES, type Priority } from './priority';
 import { DEFAULT_SIZE, faceOf, fitSize, setFace as applyFacePatch } from './face';
 import { FIT_GRID_MAX, gridSize, setGridSize } from './grid';
@@ -40,6 +42,7 @@ interface Drawn {
   wroteW: number;
   wroteH: number;
   moving: boolean;
+  pic?: { frame: HTMLElement; img: HTMLImageElement; id: string };
   sx: number; // smoothed velocity for the stretch, so a snap's jump does not jolt the shape
   sy: number;
 }
@@ -78,6 +81,10 @@ export interface View {
   drawMode: boolean;
   snap: boolean;
   addNote(title: string, parentId?: Id | null, mode?: 'portal' | 'pad'): Item;
+  /** Adds a picture centred on a world point, or in the middle of the view. */
+  addPicture(pic: Pic, title: string, at?: Pt): Item;
+  /** Shows part of a picture (null for all of it). The width stays and the height follows. */
+  setCrop(id: Id, crop: Rect | null): void;
   createBucket(x: number, y: number, w: number, h: number): Item;
   removeItem(id: Id): void;
   duplicateItem(id: Id): Item | null;
@@ -320,10 +327,76 @@ export function createView(
     d.el.dataset.v = f.valign;
     d.el.dataset.wrap = f.wrap;
     d.el.style.setProperty('--fs', `${f.size}px`);
+    applyPic(item, d);
+  }
+
+  /** The picture on a note: made once, then pointed at the right file. */
+  function applyPic(item: Item, d: Drawn): void {
+    d.el.classList.toggle('has-pic', Boolean(item.pic));
+    if (!item.pic) {
+      d.pic?.frame.remove();
+      d.pic = undefined;
+      return;
+    }
+    if (!d.pic) {
+      const frame = document.createElement('div');
+      frame.className = 'pic-frame';
+      const img = document.createElement('img');
+      img.draggable = false;
+      frame.append(img);
+      d.el.querySelector('.face')!.after(frame);
+      d.pic = { frame, img, id: '' };
+    }
+    const p = d.pic;
+    p.img.alt = item.title;
+    if (p.id !== item.pic.id) {
+      p.id = item.pic.id;
+      loadPic(p);
+    }
+    layoutPic(item, d);
+  }
+
+  function loadPic(p: NonNullable<Drawn['pic']>): void {
+    const id = p.id;
+    p.frame.classList.add('missing');
+    pictureUrl(id).then(
+      (url) => {
+        if (p.id !== id) return;
+        if (!url) {
+          whenPictureArrives(id, () => {
+            if (p.id === id) loadPic(p);
+          });
+          return;
+        }
+        p.img.src = url;
+        p.frame.classList.remove('missing');
+      },
+      () => {
+        // Storage is blocked: the note keeps its placeholder text.
+      },
+    );
+  }
+
+  function layoutPic(item: Item, d: Drawn): void {
+    if (!item.pic || !d.pic) return;
+    const { frame, img } = placePic(item.pic, d.w, d.h);
+    const put = (el: HTMLElement, r: Rect) => {
+      el.style.left = r.x + 'px';
+      el.style.top = r.y + 'px';
+      el.style.width = r.w + 'px';
+      el.style.height = r.h + 'px';
+    };
+    put(d.pic.frame, frame);
+    put(d.pic.img, img);
   }
 
   /** Draws an item's text. Pad lines that start with [ ] or [x] get a tappable checkbox. */
   function paintLabel(item: Item, label: HTMLElement): void {
+    if (item.pic) {
+      // Only seen while the file is missing; otherwise the picture covers it.
+      label.textContent = `${item.title}\nWaiting for this picture to sync`;
+      return;
+    }
     const lines = item.kind === 'note' && item.mode === 'pad' ? parsePadLines(item.title) : null;
     if (!lines || !lines.some((l) => l.check !== null)) {
       label.textContent = item.title;
@@ -463,6 +536,7 @@ export function createView(
   syncStrings(true);
 
   function writeItem(item: Item, d: Drawn): void {
+    if (d.pic && (d.w !== d.wroteW || d.h !== d.wroteH)) layoutPic(item, d);
     if (d.w !== d.wroteW) {
       d.el.style.width = d.w + 'px';
       d.wroteW = d.w;
@@ -925,7 +999,7 @@ export function createView(
     const item = board.items[id];
     const d = drawn.get(id);
     if (!item || !d || renaming) return;
-    if (item.kind === 'note' && item.mode === 'pad') {
+    if (item.kind === 'note' && item.mode === 'pad' && !item.pic) {
       startEdit(id);
       return;
     }
@@ -949,6 +1023,7 @@ export function createView(
         hooks.beforeChange?.();
         item.title = v;
         paintLabel(item, d.label);
+        if (d.pic) d.pic.img.alt = v;
         if (item.kind === 'note' && !item.sized) item.w = noteWidth(v, faceOf(item).size);
       }
       input.remove();
@@ -970,6 +1045,10 @@ export function createView(
     const item = board.items[id];
     const d = drawn.get(id);
     if (!item || !d || item.kind !== 'note' || renaming) return;
+    if (item.pic) {
+      startRename(id);
+      return;
+    }
     renaming = true;
     const ta = document.createElement('textarea');
     ta.className = 'pad-edit';
@@ -1277,6 +1356,34 @@ export function createView(
       setSelected(item.id);
       return item;
     },
+    addPicture(pic, title, at) {
+      hooks.beforeChange?.();
+      const { w, h } = newPicSize(pic);
+      const c = at ?? screenToWorld(camera, width / 2, height / 2);
+      let x = c.x - w / 2;
+      let y = c.y - h / 2;
+      if (view.snap) {
+        const step = snapStep(camera.zoom);
+        x = snapValue(x, step);
+        y = snapValue(y, step);
+      }
+      // A pad underneath, so it moves, resizes, nests and links like one.
+      const item: Item = { id: newId('n'), kind: 'note', title, parent: null, x, y, w, h, mode: 'pad', sized: true, pic };
+      add(item);
+      setSelected(item.id);
+      return item;
+    },
+    setCrop(id, crop) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item?.pic || !d) return;
+      hooks.beforeChange?.();
+      if (crop) item.pic.crop = { ...crop };
+      else delete item.pic.crop;
+      item.h = Math.max(7, Math.round(item.w / aspectOf(item.pic)));
+      applyPic(item, d);
+      commit(id);
+    },
     createBucket(x, y, w, h) {
       hooks.beforeChange?.();
       const item: Item = {
@@ -1335,7 +1442,7 @@ export function createView(
     setMode(id, mode) {
       const item = board.items[id];
       const d = drawn.get(id);
-      if (!item || !d || item.kind !== 'note') return;
+      if (!item || !d || item.kind !== 'note' || item.pic) return;
       const current = item.mode === 'pad' ? 'pad' : 'portal';
       if (current === mode) return;
       hooks.beforeChange?.();
@@ -1796,6 +1903,12 @@ export function createView(
       const d = drawn.get(id);
       if (!item || !d || item.kind !== 'note') return;
       hooks.beforeChange?.();
+      if (item.pic) {
+        // A picture's box goes back to the picture's own shape.
+        item.h = Math.max(7, Math.round(item.w / aspectOf(item.pic)));
+        commit(id);
+        return;
+      }
       const face = faceOf(item);
       const lines =
         item.mode === 'pad'

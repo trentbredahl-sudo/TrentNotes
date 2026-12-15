@@ -67,6 +67,15 @@ describe('tidy', () => {
     expect(JSON.stringify(board)).toBe(once);
   });
 
+  it('keeps a flow in one row after something big pushed its buckets apart', () => {
+    const { board } = project();
+    tidyBoard(board);
+    const want = STAGES.map((t) => [findBucket(board, t)!.x, findBucket(board, t)!.y]);
+    findBucket(board, 'Bugs')!.y += 112;
+    tidyBoard(board);
+    expect(STAGES.map((t) => [findBucket(board, t)!.x, findBucket(board, t)!.y])).toEqual(want);
+  });
+
   it('leaves top-level places alone when one is locked', () => {
     const { board } = project();
     const done = findBucket(board, 'Done')!;

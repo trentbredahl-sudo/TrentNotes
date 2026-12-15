@@ -1,6 +1,6 @@
 // A tiny GitHub contents API client. Browser fetch only, no packages.
 // The token is sent only to api.github.com and is never logged.
-import { decodeText, encodeText } from '../board/sync';
+import { decodeBytes, decodeText, encodeBytes, encodeText } from '../board/sync';
 
 export type GitHubErrorKind = 'auth' | 'missing' | 'conflict' | 'rate' | 'network' | 'other';
 
@@ -23,6 +23,10 @@ export interface RepoClient {
   read(path: string): Promise<RemoteFile | null>;
   /** Writes the file. `sha` must be the current sha (null to create). Returns the new sha. Throws `conflict` when someone else wrote first. */
   write(path: string, text: string, sha: string | null, message: string): Promise<string>;
+  /** A binary file's bytes, or null when it does not exist. */
+  readBytes(path: string): Promise<Uint8Array | null>;
+  /** Adds a binary file. A file already there is left as it is. */
+  addBytes(path: string, bytes: Uint8Array, message: string): Promise<void>;
   /** Confirms the repo is reachable with this token. */
   check(): Promise<{ private: boolean }>;
 }
@@ -82,6 +86,35 @@ export function githubClient(owner: string, name: string, token: string, fetchFn
       });
       const body = (await res.json()) as { content: { sha: string } };
       return body.content.sha;
+    },
+
+    async readBytes(path) {
+      let res: Response;
+      try {
+        res = await call(`${base}/contents/${filePath(path)}`);
+      } catch (err) {
+        if (err instanceof GitHubError && err.kind === 'missing') return null;
+        throw err;
+      }
+      const body = (await res.json()) as { sha: string; content?: string; encoding?: string };
+      if (body.encoding === 'base64' && body.content) return decodeBytes(body.content);
+      const blob = await call(`${base}/git/blobs/${body.sha}`);
+      return decodeBytes(((await blob.json()) as { content: string }).content);
+    },
+
+    async addBytes(path, bytes, message) {
+      try {
+        await call(`${base}/contents/${filePath(path)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, content: encodeBytes(bytes) }),
+        });
+      } catch (err) {
+        // 422: the file exists. Names come from the contents, so it is the same picture.
+        // 409 is different: another write got in first, so it must be tried again.
+        if (err instanceof GitHubError && err.status === 422) return;
+        throw err;
+      }
     },
 
     async check() {

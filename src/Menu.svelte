@@ -17,6 +17,7 @@
     priority?: Priority | null;
     onPriority?: (p: Priority | null) => void;
     onAsks?: () => void;
+    onCrop?: () => void;
     onOpen?: () => void;
     onEditText?: () => void;
     onFormat?: () => void;
@@ -41,6 +42,7 @@
     priority = null,
     onPriority,
     onAsks,
+    onCrop,
     onOpen,
     onEditText,
     onFormat,
@@ -177,6 +179,9 @@
     </div>
   {/if}
 
+  {#if onCrop}
+    <button type="button" role="menuitem" onclick={onCrop}>Crop picture</button>
+  {/if}
   {#if onOpen}
     <button type="button" role="menuitem" onclick={onOpen}>Open</button>
   {/if}
@@ -196,7 +201,7 @@
     <button type="button" role="menuitem" onclick={onDuplicate}>Duplicate</button>
   {/if}
   {#if onFitToText}
-    <button type="button" role="menuitem" onclick={onFitToText}>Fit to text</button>
+    <button type="button" role="menuitem" onclick={onFitToText}>{onCrop ? 'Fit box to picture' : 'Fit to text'}</button>
   {/if}
   {#if onSwitchMode}
     <button type="button" role="menuitem" onclick={onSwitchMode.action}>{onSwitchMode.label}</button>

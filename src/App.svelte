@@ -35,6 +35,9 @@
   import Format from './Format.svelte';
   import Notepad from './Notepad.svelte';
   import AskPanel from './AskPanel.svelte';
+  import CropPanel from './CropPanel.svelte';
+  import { addPicture, hasPicture, readPicture, storePicture } from './pictures';
+  import { screenToWorld } from './board/camera';
 
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
@@ -105,11 +108,14 @@
   let openNoteId = $state<string | null>(null);
   let formatOpen = $state(false);
   let askNoteId = $state<string | null>(null);
+  let cropId = $state<string | null>(null);
+  let pictureInput = $state<HTMLInputElement | undefined>();
   let selectedLink = $state<{ id: string; x: number; y: number } | null>(null);
   let menu = $state<{
     id: string;
     kind: 'note' | 'bucket';
     mode: 'portal' | 'pad';
+    pic: boolean;
     sized: boolean;
     title: string;
     path: string;
@@ -313,6 +319,41 @@
     if (askNoteId && !askNote) askNoteId = null;
   });
 
+  const cropItem = $derived.by(() => {
+    version;
+    const item = cropId && view ? view.board.items[cropId] : null;
+    return item?.pic ? { id: item.id, title: labelOf(item), pic: item.pic } : null;
+  });
+
+  $effect(() => {
+    if (cropId && !cropItem) cropId = null;
+  });
+
+  /** Adds picture files from the picker, a paste or a drop. Several land side by side. */
+  async function addPictures(files: File[], clientX?: number, clientY?: number) {
+    if (!view) return;
+    const r = boardEl.getBoundingClientRect();
+    let at =
+      clientX !== undefined && clientY !== undefined
+        ? screenToWorld(view.camera, clientX - r.left, clientY - r.top)
+        : undefined;
+    const boardId = openBoardId;
+    for (const file of files) {
+      try {
+        const pic = await addPicture(file);
+        if (openBoardId !== boardId) return; // the owner moved on while it loaded
+        // Phones and pastes give every picture the same plain name, so those get the time instead.
+        const name = file.name.replace(/\.[a-z0-9]+$/i, '').trim();
+        const plain = !name || /^(image|screenshot|blob)$/i.test(name);
+        const title = plain ? `Screenshot ${new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : name;
+        const item = view.addPicture(pic, title, at);
+        if (at) at = { x: at.x + item.w + 14, y: at.y };
+      } catch (err) {
+        notice = err instanceof Error ? err.message : 'Could not add that picture.';
+      }
+    }
+  }
+
   function openAsks(id: string) {
     formatOpen = false;
     arrangeOpen = false;
@@ -405,8 +446,9 @@
   const selectedNote = $derived.by(() => {
     version;
     if (!view || !selectedNoteIds.length) return null;
+    // Text settings mean nothing on a picture: its menu has priority, questions and crop.
     const item = view.board.items[selectedNoteIds[0]];
-    if (!item) return null;
+    if (!item || item.pic) return null;
     return {
       id: item.id,
       face: faceOf(item),
@@ -600,6 +642,7 @@
           setIndex: (list) => setIndex(list, true),
           openId: () => openBoardId,
           getBoard: (id) => (id === openBoardId ? v.board : readStoredBoard(id)),
+          pictures: { has: hasPicture, read: readPicture, store: storePicture },
           applyRemote: (id: string, board: Board) => {
             if (id !== openBoardId) {
               saveBoard(board, id);
@@ -649,6 +692,29 @@
     window.addEventListener('keydown', onWindowKey);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisChange);
+    // Pictures arrive by paste (Ctrl+V), by dropping files on the canvas, or from the Picture button.
+    const picturesIn = (d: DataTransfer | null) => [...(d?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    const onPaste = (e: ClipboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest('input, textarea, [contenteditable="true"]')) return;
+      const files = picturesIn(e.clipboardData);
+      if (!files.length) return;
+      e.preventDefault();
+      void addPictures(files);
+    };
+    const onFileOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+    };
+    const onFileDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      const files = picturesIn(e.dataTransfer);
+      if (files.length) void addPictures(files, e.clientX, e.clientY);
+      else notice = 'Only pictures can be dropped here: PNG, JPG, WebP or GIF.';
+    };
+    window.addEventListener('paste', onPaste);
+    boardEl.addEventListener('dragover', onFileOver);
+    boardEl.addEventListener('drop', onFileDrop);
     const detach = attachInput(view);
     return () => {
       flushSave();
@@ -659,6 +725,9 @@
       window.removeEventListener('keydown', onWindowKey);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisChange);
+      window.removeEventListener('paste', onPaste);
+      boardEl?.removeEventListener('dragover', onFileOver);
+      boardEl?.removeEventListener('drop', onFileDrop);
       detach();
       view?.destroy();
     };
@@ -764,6 +833,7 @@
       id: item.id,
       kind: item.kind,
       mode: item.mode === 'pad' ? 'pad' : 'portal',
+      pic: Boolean(item.pic),
       sized: Boolean(item.sized),
       title: labelOf(item),
       path: path.length ? path.join(' > ') : 'Top level',
@@ -842,6 +912,20 @@
       </select>
     </div>
   </form>
+  <input
+    class="picture-input"
+    type="file"
+    accept="image/png,image/jpeg,image/webp,image/gif"
+    multiple
+    tabindex="-1"
+    aria-hidden="true"
+    bind:this={pictureInput}
+    onchange={(e) => {
+      const files = [...(e.currentTarget.files ?? [])];
+      e.currentTarget.value = '';
+      void addPictures(files);
+    }}
+  />
   <div class="tools" class:phone-tools={phone} bind:this={toolsEl}>
     {#if phone}
       {#if toolsOpen}
@@ -903,6 +987,13 @@
               toolsOpen = false;
             }}
           >Draw bucket</button>
+          <button
+            type="button"
+            onclick={() => {
+              pictureInput?.click();
+              toolsOpen = false;
+            }}
+          >Add picture</button>
           <button
             type="button"
             onclick={() => {
@@ -977,6 +1068,7 @@
       >Snap</button>
       <button type="button" aria-label="Grid size {GRID_NAMES[grid]}, click to change" onclick={nextGrid}>Grid: {GRID_NAMES[grid]}</button>
       <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
+      <button type="button" title="You can also paste a screenshot, or drop a file on the canvas" onclick={() => pictureInput?.click()}>Add picture</button>
       <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
       <button
         type="button"
@@ -1072,6 +1164,13 @@
             openAsks(id);
           }
         : undefined}
+      onCrop={m.pic
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            cropId = id;
+          }
+        : undefined}
       onOpen={m.kind === 'note' && m.mode === 'portal'
         ? () => {
             const id = m.id;
@@ -1079,14 +1178,14 @@
             openNote(id);
           }
         : undefined}
-      onEditText={m.kind === 'note' && m.mode === 'pad'
+      onEditText={m.kind === 'note' && m.mode === 'pad' && !m.pic
         ? () => {
             const id = m.id;
             closeMenu(false);
             view?.startEdit(id);
           }
         : undefined}
-      onFormat={m.kind === 'note'
+      onFormat={m.kind === 'note' && !m.pic
         ? () => {
             const id = m.id;
             closeMenu(false);
@@ -1107,7 +1206,7 @@
             view?.fitToText(id);
           }
         : undefined}
-      onSwitchMode={m.kind === 'note'
+      onSwitchMode={m.kind === 'note' && !m.pic
         ? {
             label: m.mode === 'pad' ? 'Make portal' : 'Make pad',
             action: () => {
@@ -1118,7 +1217,7 @@
             },
           }
         : undefined}
-      onRename={m.kind === 'bucket' || m.mode === 'portal'
+      onRename={m.kind === 'bucket' || m.mode === 'portal' || m.pic
         ? () => {
             const id = m.id;
             closeMenu(false);
@@ -1184,6 +1283,26 @@
       }}
     />
   {/if}
+  {#if cropItem}
+    {@const ci = cropItem}
+    {#key ci.id}
+      <CropPanel
+        pic={ci.pic}
+        title={ci.title}
+        onApply={(crop) => {
+          const id = ci.id; // gone once cropId is cleared
+          view?.setCrop(id, crop);
+          cropId = null;
+          view?.focusItem(id);
+        }}
+        onClose={() => {
+          const id = ci.id;
+          cropId = null;
+          view?.focusItem(id);
+        }}
+      />
+    {/key}
+  {/if}
   {#if askNote}
     {@const an = askNote}
     {#key an.id}
@@ -1226,6 +1345,10 @@
 </div>
 
 <style>
+  .picture-input {
+    display: none;
+  }
+
   .topbar {
     position: absolute;
     top: 0;
