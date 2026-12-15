@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Face } from './board/types';
   import { MAX_SIZE, MIN_SIZE } from './board/face';
+  import { PRIORITIES, PRIORITY_NAMES, type Priority } from './board/priority';
 
   interface Props {
     face: Face;
@@ -12,10 +13,14 @@
     /** Flow card: shows a Next button that moves it along its bucket's flow arrow. */
     flow?: boolean;
     onFlow?: (on: boolean) => void;
+    priority?: Priority | null;
+    onPriority?: (p: Priority | null) => void;
+    /** Opens the note's agent questions. One note at a time. */
+    onAsks?: () => void;
     onClose: () => void;
   }
 
-  let { face, sized, count = 1, onChange, onFitToText, flow = false, onFlow, onClose }: Props = $props();
+  let { face, sized, count = 1, onChange, onFitToText, flow = false, onFlow, priority = null, onPriority, onAsks, onClose }: Props = $props();
 
   const shapes: { value: Face['shape']; label: string }[] = [
     { value: 'round', label: 'Round' },
@@ -163,6 +168,24 @@
       </label>
     {/if}
 
+    {#if onPriority}
+      <div class="size-group">
+        <label class="group-label" for="fmt-priority">Priority</label>
+        <select
+          id="fmt-priority"
+          value={priority ?? ''}
+          onchange={(e) => onPriority((e.currentTarget.value || null) as Priority | null)}
+        >
+          <option value="">None</option>
+          {#each PRIORITIES as p (p)}<option value={p}>{PRIORITY_NAMES[p]}</option>{/each}
+        </select>
+      </div>
+    {/if}
+
+    {#if count <= 1 && onAsks}
+      <button type="button" class="action-btn" onclick={onAsks}>Agent questions</button>
+    {/if}
+
     {#if count <= 1}
       <button type="button" class="action-btn" disabled={!sized} onclick={onFitToText}>
         Fit to text
@@ -291,6 +314,17 @@
     text-align: center;
   }
 
+  select {
+    min-height: 44px;
+    padding: 0 8px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius);
+    font: inherit;
+  }
+
+  select:focus-visible,
   .size-ctl input[type='number']:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;

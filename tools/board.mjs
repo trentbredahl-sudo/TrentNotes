@@ -12,6 +12,11 @@
 //   node tools/board.mjs transfer <fromBoard> <card> <toBoard> <bucket>
 //   node tools/board.mjs new <name>                              (a new project board)
 //   node tools/board.mjs tidy <board>|--all                      (text 4, medium grid, matching columns and rows)
+//   node tools/board.mjs priority <board> <card> <extreme|urgent|high|medium|low|trivial|none>
+//   node tools/board.mjs asks [<board>] [--answered]             (questions waiting, or the answered ones)
+//   node tools/board.mjs ask <board> <card> <question> [--urgent]  (asks the owner; urgent also shows on Home)
+//   node tools/board.mjs answer <board> <card> <answer> [--ask <id>]  (answers the owner's question)
+//   node tools/board.mjs log <project> <summary> [--detail "line"]...  (Home board's Agent changes)
 //
 // <board> is a board id or name. <card> is a card title (exact, else a unique part of it).
 // Options: --data <dir> (default C:/GeneralProjects/TrentNotesData), --no-push (save and commit only),
@@ -37,6 +42,8 @@ registerHooks({
 });
 
 const project = await import('../src/board/project.ts');
+const home = await import('../src/board/home.ts');
+const asks = await import('../src/board/asks.ts');
 const { boardToMarkdown } = await import('../src/board/markdown.ts');
 const { validateBoard, emptyBoard } = await import('../src/board/storage.ts');
 const { boardFile, stateFile, MAIN_ID, newBoardId, validateIndex, liveBoards } = await import('../src/board/boards.ts');
@@ -60,6 +67,9 @@ function parseArgs(argv) {
     else if (a === '--no-pull') opts.noPull = true;
     else if (a === '--user-approved') opts.approved = true;
     else if (a === '--all') opts.all = true;
+    else if (a === '--urgent') opts.urgent = true;
+    else if (a === '--answered') opts.answered = true;
+    else if (a === '--ask') opts.ask = argv[++i];
     else if (a === '--data') opts.data = argv[++i];
     else if (a === '--goal') opts.goal = argv[++i];
     else if (a === '--date') opts.date = argv[++i];
@@ -138,7 +148,17 @@ function pullSoft() {
   }
 }
 
+/** Every live board, with urgent questions and answers given on Home carried across (in memory). */
+function loadAll() {
+  const all = liveBoards(readIndex()).map((m) => ({ id: m.id, name: m.name, board: readBoard(m.id) }));
+  const main = all.find((b) => b.id === MAIN_ID);
+  const changed = home.syncUrgent(main.board, all.filter((b) => b !== main), makeId);
+  return { all, changed: new Set([...changed].map((id) => (id === 'home' ? MAIN_ID : id))) };
+}
+
 function save(message) {
+  const { all, changed } = loadAll();
+  for (const b of all) if (changed.has(b.id)) writeBoard(b.id, b.board);
   git('add', '-A');
   if (git('status', '--porcelain') === '') {
     console.log('Nothing changed.');
@@ -162,7 +182,8 @@ switch (cmd) {
   case 'show': {
     if (rest.length < 1) fail('show <board>');
     pullSoft();
-    process.stdout.write(boardToMarkdown(readBoard(boardId(rest[0]))));
+    const id = boardId(rest[0]);
+    process.stdout.write(boardToMarkdown(loadAll().all.find((b) => b.id === id).board));
     break;
   }
   case 'add': {
@@ -245,7 +266,8 @@ switch (cmd) {
     if (card.kind !== 'note') fail('Only cards can be transferred.');
     const addedId = project.addCard(to, rest[3], card.title, [], makeId);
     if (!addedId) fail(`No bucket "${rest[3]}" on ${rest[2]}.`);
-    if (card.doc) to.items[addedId].doc = card.doc; // keep the notepad as it was
+    // Keep the notepad, priority, questions, picture and colour as they were.
+    for (const key of ['doc', 'priority', 'asks', 'pic', 'color']) if (card[key]) to.items[addedId][key] = card[key];
     const { removeItem } = await import('../src/board/model.ts');
     removeItem(from, card.id);
     const { pruneLinks } = await import('../src/board/links.ts');
@@ -272,6 +294,73 @@ switch (cmd) {
     console.log(id);
     break;
   }
+  case 'priority': {
+    if (rest.length < 3) fail('priority <board> <card> <level|none>');
+    const { isPriority, PRIORITIES } = await import('../src/board/priority.ts');
+    const level = rest[2].trim().toLowerCase();
+    if (level !== 'none' && !isPriority(level)) fail(`Priorities: ${PRIORITIES.join(', ')}, none.`);
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    const card = findCardOrFail(board, rest[1]);
+    if (level === 'none') delete card.priority;
+    else card.priority = level;
+    writeBoard(id, board);
+    save(`Set "${home.shortLabel(card)}" priority to ${level}`);
+    break;
+  }
+  case 'asks': {
+    pullSoft();
+    const only = rest[0] ? boardId(rest[0]) : null;
+    let count = 0;
+    for (const b of loadAll().all) {
+      if (only ? b.id !== only : false) continue;
+      for (const { item, ask } of asks.findAsks(b.board)) {
+        // Home's copies are listed under the note that asked.
+        if (item.id.startsWith('uq-') || asks.isWaiting(ask) === Boolean(opts.answered)) continue;
+        count++;
+        console.log(`${b.name} | ${home.shortLabel(item)} | ${ask.id}${ask.urgent ? ' | urgent' : ''}`);
+        console.log(`  ${ask.from === 'owner' ? 'Owner asks agents' : 'Agent asks owner'}: ${ask.q.trim()}`);
+        if (opts.answered) console.log(`  Answer: ${ask.a.trim()}`);
+      }
+    }
+    if (!count) console.log(opts.answered ? 'No answered questions.' : 'No questions waiting.');
+    break;
+  }
+  case 'ask': {
+    if (rest.length < 3) fail('ask <board> <card> <question> [--urgent]');
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    const card = findCardOrFail(board, rest[1]);
+    asks.addAsk(card, { id: makeId(), from: 'agent', q: rest[2].trim(), a: '', ...(opts.urgent ? { urgent: true } : {}) });
+    writeBoard(id, board);
+    save(`Ask the owner about "${home.shortLabel(card)}"`);
+    break;
+  }
+  case 'answer': {
+    if (rest.length < 3) fail('answer <board> <card> <answer> [--ask <id>]');
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    const card = findCardOrFail(board, rest[1]);
+    const open = (card.asks ?? []).filter((a) => a.from === 'owner' && asks.isReal(a) && asks.isWaiting(a));
+    const hit = opts.ask ? open.find((a) => a.id === opts.ask) : open.length === 1 ? open[0] : null;
+    if (!hit) fail(open.length ? `Pick one with --ask: ${open.map((a) => `${a.id} (${a.q.trim()})`).join(', ')}` : 'No waiting question from the owner on that card.');
+    asks.answerAsk(card, hit.id, rest[2]);
+    writeBoard(id, board);
+    save(`Answer a question on "${home.shortLabel(card)}"`);
+    break;
+  }
+  case 'log': {
+    if (rest.length < 2) fail('log <project> <summary> [--detail "line"]...');
+    pull();
+    const board = readBoard(MAIN_ID);
+    home.logChange(board, { project: rest[0], summary: rest[1], detail: opts.detail, date: opts.date ?? today() }, makeId);
+    writeBoard(MAIN_ID, board);
+    save(`Log: ${rest[0]}: ${rest[1]}`);
+    break;
+  }
   case 'tidy': {
     if (!opts.all && rest.length < 1) fail('tidy <board>, or tidy --all');
     pull();
@@ -286,5 +375,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: list, show, add, move, note, state, drop, transfer, new, tidy. See the top of tools/board.mjs.');
+    fail('Commands: list, show, add, move, note, state, drop, transfer, new, tidy, priority, asks, ask, answer, log. See the top of tools/board.mjs.');
 }

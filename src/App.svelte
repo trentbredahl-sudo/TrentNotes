@@ -34,6 +34,7 @@
   import Menu from './Menu.svelte';
   import Format from './Format.svelte';
   import Notepad from './Notepad.svelte';
+  import AskPanel from './AskPanel.svelte';
 
   const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
   const stressMode = new URLSearchParams(window.location.search).get('stress') === '1';
@@ -103,6 +104,7 @@
   let sel = $state<{ id: string; title: string; path: string } | null>(null);
   let openNoteId = $state<string | null>(null);
   let formatOpen = $state(false);
+  let askNoteId = $state<string | null>(null);
   let selectedLink = $state<{ id: string; x: number; y: number } | null>(null);
   let menu = $state<{
     id: string;
@@ -155,6 +157,7 @@
     if (!view || id === openBoardId) return;
     flushSave();
     openNoteId = null;
+    if (askNoteId) closeAsks();
     menu = null;
     formatOpen = false;
     selectedLink = null;
@@ -299,6 +302,34 @@
     }
   });
 
+  const askNote = $derived.by(() => {
+    version;
+    const item = askNoteId && view ? view.board.items[askNoteId] : null;
+    if (!item || item.kind !== 'note') return null;
+    return { id: item.id, title: labelOf(item), asks: (item.asks ?? []).map((a) => ({ ...a })) };
+  });
+
+  $effect(() => {
+    if (askNoteId && !askNote) askNoteId = null;
+  });
+
+  function openAsks(id: string) {
+    formatOpen = false;
+    arrangeOpen = false;
+    askNoteId = id;
+  }
+
+  /** Closing drops questions left without any text. */
+  function closeAsks() {
+    const id = askNoteId;
+    askNoteId = null;
+    if (!id || !view) return;
+    const asks = view.board.items[id]?.asks ?? [];
+    const kept = asks.filter((a) => a.q.trim() || a.a.trim());
+    if (kept.length !== asks.length) view.setAsks(id, kept, `ask-close-${id}`);
+    view.focusItem(id);
+  }
+
   /** Every selected note, primary first. */
   const selectedNoteIds = $derived.by(() => {
     version;
@@ -381,6 +412,7 @@
       face: faceOf(item),
       sized: Boolean(item.sized),
       flow: Boolean(item.flow),
+      priority: item.priority ?? null,
     };
   });
 
@@ -397,9 +429,9 @@
 
   const menuTint = $derived.by(() => {
     version;
-    if (!view || !menu) return { color: null, clear: false };
+    if (!view || !menu) return { color: null, clear: false, priority: null };
     const item = view.board.items[menu.id];
-    return { color: item?.color ?? null, clear: Boolean(item?.clear) };
+    return { color: item?.color ?? null, clear: Boolean(item?.clear), priority: item?.priority ?? null };
   });
 
   const optionLists = $derived.by(() => {
@@ -523,6 +555,7 @@
       sync?.changed();
     };
     view.hooks.openNote = (id) => openNote(id);
+    view.hooks.openAsks = (id) => openAsks(id);
     view.hooks.drawMode = (on) => (drawing = on);
     view.hooks.reorder = (id) => (reorderId = id);
     view.hooks.menu = openMenu;
@@ -1030,6 +1063,15 @@
       y={m.y}
       onSetTint={(color, clear) => view?.setTintMany(menuGroup(m.id), color, clear, `tint-${m.id}`)}
       onClose={() => closeMenu(true)}
+      priority={menuTint.priority}
+      onPriority={m.kind === 'note' ? (p) => view?.setPriority(menuGroup(m.id), p) : undefined}
+      onAsks={m.kind === 'note'
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            openAsks(id);
+          }
+        : undefined}
       onOpen={m.kind === 'note' && m.mode === 'portal'
         ? () => {
             const id = m.id;
@@ -1133,11 +1175,27 @@
       onFitToText={() => view?.fitToText(fn.id)}
       flow={fn.flow}
       onFlow={(on) => view?.setFlow(selectedNoteIds, on)}
+      priority={fn.priority}
+      onPriority={(p) => view?.setPriority(selectedNoteIds, p)}
+      onAsks={() => openAsks(fn.id)}
       onClose={() => {
         formatOpen = false;
         view?.focusItem(fn.id);
       }}
     />
+  {/if}
+  {#if askNote}
+    {@const an = askNote}
+    {#key an.id}
+      <AskPanel
+        noteId={an.id}
+        title={an.title}
+        asks={an.asks}
+        {phone}
+        onChange={(asks, tag) => view?.setAsks(an.id, asks, tag)}
+        onClose={closeAsks}
+      />
+    {/key}
   {/if}
   {#if syncState.phase === 'conflict'}
     <div class="notice conflict" role="alert">

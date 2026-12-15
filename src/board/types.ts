@@ -1,3 +1,5 @@
+import type { Priority } from './priority';
+
 export type Id = string;
 
 export type Tint = 'slate' | 'sage' | 'moss' | 'sand' | 'clay' | 'rose' | 'plum' | 'dusk';
@@ -34,6 +36,15 @@ export interface OptionList {
   options: string[];
 }
 
+/** A question on a note, and its answer ('' while it waits). */
+export interface Ask {
+  id: Id;
+  from: 'owner' | 'agent';
+  q: string;
+  a: string;
+  urgent?: true; // agents also list it on the Home board
+}
+
 /** A picture on a note. The file itself never changes; a crop only says which part is shown. */
 export interface Pic {
   id: string; // the file's name without its ending, made from its contents
@@ -59,6 +70,8 @@ export interface Item {
   color?: Tint; // notes and buckets; missing means default colour
   clear?: true; // notes and buckets; present means see-through fill
   locked?: true; // notes and buckets; present means it cannot be moved or resized
+  priority?: Priority; // notes only
+  asks?: Ask[]; // notes only; questions between the owner and agents
   pic?: Pic; // notes only; present means the note shows a picture and its title is the description
   flow?: true; // notes only; present means it shows a Next button that moves it along its bucket's flow arrow
 }

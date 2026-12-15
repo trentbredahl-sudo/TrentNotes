@@ -3,6 +3,8 @@ import { starterLists } from './lists';
 import { seedBoard } from './seed';
 import { isTint } from './tints';
 import { MAX_SIZE, MIN_SIZE } from './face';
+import { isPriority } from './priority';
+import { sanitizeAsks } from './asks';
 import { defaultIndex, MAIN_ID, validateIndex, type BoardMeta } from './boards';
 
 export const BOARD_KEY = 'tna.board.v1';
@@ -187,6 +189,9 @@ function validateItem(raw: unknown, expectedId?: string): Item | null {
   if (item.kind === 'note') {
     if (raw.mode === 'portal' || raw.mode === 'pad') item.mode = raw.mode;
     if (raw.flow === true) item.flow = true;
+    if (isPriority(raw.priority)) item.priority = raw.priority;
+    const asks = sanitizeAsks(raw.asks);
+    if (asks) item.asks = asks;
     const face = sanitizeFace(raw.face);
     if (face) item.face = face;
     if (raw.sized === true) item.sized = true;

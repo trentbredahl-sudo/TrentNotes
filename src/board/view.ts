@@ -1,4 +1,4 @@
-import type { Block, Board, Camera, Face, Id, Item, Link, OptionList, Tint } from './types';
+import type { Ask, Block, Board, Camera, Face, Id, Item, Link, OptionList, Tint } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
@@ -19,6 +19,8 @@ import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, duplicateTree, l
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { parsePadLines, toggleCheckLine } from './checks';
+import { askState } from './asks';
+import { PRIORITY_NAMES, type Priority } from './priority';
 import { DEFAULT_SIZE, faceOf, fitSize, setFace as applyFacePatch } from './face';
 import { FIT_GRID_MAX, gridSize, setGridSize } from './grid';
 import { dropInSlot, moveIntoBucket, nearestSlot, nextCardSpot, placeInSlot, sortBucket, type Layout, type Slot } from './arrange';
@@ -57,6 +59,8 @@ export interface Hooks {
   beforeChange?: (tag?: string) => void;
   deleted?: (title: string, count: number) => void;
   openNote?: (id: Id) => void;
+  /** The question marker on a note was pressed. */
+  openAsks?: (id: Id) => void;
   drawMode?: (on: boolean) => void;
   /** Reorder started on a bucket (its id) or ended (null). */
   reorder?: (bucketId: Id | null) => void;
@@ -129,6 +133,8 @@ export interface View {
    */
   shrinkBoard(): boolean;
   setFlow(ids: Id[], on: boolean): void;
+  setPriority(ids: Id[], priority: Priority | null): void;
+  setAsks(id: Id, asks: Ask[], tag?: string): void;
   /** Moves a flow card along its bucket's first flow arrow. */
   flowNext(id: Id): void;
   setSnapAid(aid: { id: Id; lines: GuideLine[] } | null): void;
@@ -258,6 +264,49 @@ export function createView(
     else delete d.el.dataset.tint;
     d.el.classList.toggle('clear', Boolean(item.clear));
     d.el.classList.toggle('locked', Boolean(item.locked));
+    applyMarks(item, d);
+  }
+
+  /** The priority tag and the question marker. Their elements exist only on notes that have them. */
+  function applyMarks(item: Item, d: Drawn): void {
+    if (item.kind !== 'note') return;
+    let tag = d.el.querySelector<HTMLElement>(':scope > .pri-tag');
+    if (item.priority) {
+      d.el.dataset.priority = item.priority;
+      if (!tag) {
+        tag = document.createElement('div');
+        tag.className = 'pri-tag';
+        d.el.append(tag);
+      }
+      tag.textContent = PRIORITY_NAMES[item.priority];
+    } else {
+      delete d.el.dataset.priority;
+      tag?.remove();
+    }
+
+    const state = askState(item);
+    let node = d.el.querySelector<HTMLButtonElement>(':scope > .ask-node');
+    if (!state) {
+      node?.remove();
+      return;
+    }
+    if (!node) {
+      node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'ask-node';
+      node.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSelected(item.id);
+        hooks.openAsks?.(item.id);
+      });
+      d.el.append(node);
+    }
+    node.classList.toggle('answered', state.waiting === 0);
+    node.textContent = state.waiting > 1 ? `?${state.waiting}` : state.waiting ? '?' : 'A';
+    node.setAttribute(
+      'aria-label',
+      state.waiting ? `${state.waiting} waiting ${state.waiting > 1 ? 'questions' : 'question'}, open` : 'Answered questions, open',
+    );
   }
 
   function applyFace(item: Item, d: Drawn): void {
@@ -1515,6 +1564,28 @@ export function createView(
       emit();
       hooks.cameraMove?.();
       return true;
+    },
+    setPriority(ids, priority) {
+      const live = ids.filter((id) => board.items[id]?.kind === 'note' && (board.items[id].priority ?? null) !== priority);
+      if (!live.length) return;
+      hooks.beforeChange?.();
+      for (const id of live) {
+        if (priority) board.items[id].priority = priority;
+        else delete board.items[id].priority;
+        const d = drawn.get(id);
+        if (d) applyMarks(board.items[id], d);
+      }
+      emit();
+    },
+    setAsks(id, asks, tag) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note') return;
+      hooks.beforeChange?.(tag);
+      if (asks.length) item.asks = JSON.parse(JSON.stringify(asks));
+      else delete item.asks;
+      applyMarks(item, d);
+      emit();
     },
     setFlow(ids, on) {
       const live = ids.filter((id) => board.items[id]?.kind === 'note' && Boolean(board.items[id].flow) !== on);

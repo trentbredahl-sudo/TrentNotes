@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { Tint } from './board/types';
   import { TINTS } from './board/tints';
+  import { PRIORITIES, PRIORITY_NAMES, type Priority } from './board/priority';
 
   interface Props {
     title: string;
@@ -12,6 +13,10 @@
     x: number;
     y: number;
     onSetTint: (color: Tint | null, clear: boolean) => void;
+    /** Notes only: the priority picker shows when onPriority is given. */
+    priority?: Priority | null;
+    onPriority?: (p: Priority | null) => void;
+    onAsks?: () => void;
     onOpen?: () => void;
     onEditText?: () => void;
     onFormat?: () => void;
@@ -33,6 +38,9 @@
     x,
     y,
     onSetTint,
+    priority = null,
+    onPriority,
+    onAsks,
     onOpen,
     onEditText,
     onFormat,
@@ -155,6 +163,20 @@
     </label>
   </fieldset>
 
+  {#if onPriority}
+    <div class="tint-field pri-field">
+      <label for="menu-priority">Priority</label>
+      <select
+        id="menu-priority"
+        value={priority ?? ''}
+        onchange={(e) => onPriority((e.currentTarget.value || null) as Priority | null)}
+      >
+        <option value="">None</option>
+        {#each PRIORITIES as p (p)}<option value={p}>{PRIORITY_NAMES[p]}</option>{/each}
+      </select>
+    </div>
+  {/if}
+
   {#if onOpen}
     <button type="button" role="menuitem" onclick={onOpen}>Open</button>
   {/if}
@@ -166,6 +188,9 @@
   {/if}
   {#if onFormat}
     <button type="button" role="menuitem" onclick={onFormat}>Format</button>
+  {/if}
+  {#if onAsks}
+    <button type="button" role="menuitem" onclick={onAsks}>Agent questions</button>
   {/if}
   {#if onDuplicate}
     <button type="button" role="menuitem" onclick={onDuplicate}>Duplicate</button>
@@ -206,6 +231,32 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .pri-field {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pri-field label {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  .pri-field select {
+    min-height: 44px;
+    padding: 0 8px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--bar-border);
+    border-radius: var(--radius);
+    font: inherit;
+  }
+
+  .pri-field select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .tint-field legend {

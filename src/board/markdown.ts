@@ -4,6 +4,18 @@ import { isEmptyDoc } from './doc';
 import { liveLinks } from './links';
 import { parsePadLines } from './checks';
 import { findState } from './project';
+import { PRIORITY_NAMES } from './priority';
+import { isReal } from './asks';
+
+const tagOf = (n: Item) => (n.priority ? ` [${PRIORITY_NAMES[n.priority]}]` : '');
+
+function askLines(n: Item): string[] {
+  return (n.asks ?? []).filter(isReal).flatMap((a) => {
+    const one = (s: string) => s.trim().replace(/\s*\n\s*/g, ' ');
+    const who = `${a.from === 'owner' ? 'Question for agents' : 'Question for the owner'}${a.urgent ? ' (urgent)' : ''}`;
+    return [`- ${who}: ${one(a.q)}`, `  Answer: ${a.a.trim() ? one(a.a) : 'waiting'}`];
+  });
+}
 
 const byName = (a: Item, b: Item) =>
   labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' });
@@ -17,12 +29,13 @@ function padLines(n: Item): string[] {
 function simpleLine(n: Item): string {
   if (n.mode === 'pad') {
     const only = padLines(n)[0] ?? '';
-    if (only.startsWith('- [')) return only;
+    if (only.startsWith('- [')) return only + tagOf(n);
   }
-  return `- ${labelOf(n)}`;
+  return `- ${labelOf(n)}${tagOf(n)}`;
 }
 
 function isSimpleNote(n: Item): boolean {
+  if (n.asks?.some(isReal)) return false;
   if (n.mode === 'pad') return padLines(n).length <= 1;
   return isEmptyDoc(n.doc);
 }
@@ -88,8 +101,8 @@ function renderBucketNotes(notes: Item[], out: string[]): void {
 
   for (const n of detailed) {
     const body = n.mode === 'pad' ? padLines(n).slice(1) : renderBlockLines(n.doc ?? []);
-    out.push('', `### ${labelOf(n)}`);
-    for (const line of body) out.push(line);
+    out.push('', `### ${labelOf(n)}${tagOf(n)}`);
+    for (const line of [...body, ...askLines(n)]) out.push(line);
   }
 }
 
