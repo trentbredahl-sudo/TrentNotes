@@ -24,7 +24,7 @@ import { pictureUrl, whenPictureArrives } from '../pictures';
 import { PRIORITY_NAMES, type Priority } from './priority';
 import { DEFAULT_SIZE, faceOf, fitSize, setFace as applyFacePatch } from './face';
 import { FIT_GRID_MAX, gridSize, setGridSize } from './grid';
-import { dropInSlot, moveIntoBucket, nearestSlot, nextCardSpot, placeInSlot, sortBucket, type Layout, type Slot } from './arrange';
+import { dropInSlot, moveIntoBucket, nearestSlot, nextCardSpot, placeInSlot, roomInBucket, sortBucket, type Layout, type Slot } from './arrange';
 import { GAP, HEADER, MIN_BUCKET_H, MIN_BUCKET_W, settle } from './settle';
 
 interface Drawn {
@@ -1245,7 +1245,7 @@ export function createView(
       ny = snapValue(ny, step);
     }
     const parentBucket = bucketAt(board, { x: worldX, y: worldY });
-    return {
+    const item: Item = {
       id: newId('n'),
       kind: 'note',
       title,
@@ -1257,6 +1257,10 @@ export function createView(
       mode,
       ...(isPad ? { sized: true } : {}),
     };
+    // A new pad in a bucket shrinks to the free room there instead of growing the bucket.
+    const room = isPad && parentBucket ? roomInBucket(board, parentBucket, { x: worldX, y: worldY }, nw, nh, true) : null;
+    if (room) Object.assign(item, room);
+    return item;
   }
 
   function splitPad(sourceId: Id, sourceText: string, newText: string, worldX: number, worldY: number): Item | null {
@@ -1338,11 +1342,14 @@ export function createView(
       }
       const bucket = parentId ? board.items[parentId] : null;
       if (bucket && bucket.kind === 'bucket') {
-        // Place it under the bucket's existing children and let settle grow the bucket.
+        // Place it under the bucket's existing children. A pad shrinks to the free room in the
+        // bucket; anything else (or a pad with no room at all) lets settle grow the bucket.
         const spot = nextCardSpot(board, bucket);
         item.parent = bucket.id;
         item.x = spot.x;
         item.y = spot.y;
+        const room = isPad ? roomInBucket(board, bucket, spot, w, h) : null;
+        if (room) Object.assign(item, room);
         add(item, true);
       } else {
         add(item);

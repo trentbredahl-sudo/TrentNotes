@@ -211,6 +211,95 @@ export function nextCardSpot(board: Board, bucket: Item, skip?: Id): { x: number
 }
 
 /**
+ * Room for a new card inside a bucket, so adding it never grows the bucket. Works on a 7-unit
+ * grid of the bucket's inside. Starts at the free square nearest `at` and grows a box, never past
+ * `w` by `h` and never within GAP of another card. `at` is the box's top-left corner (grows right
+ * and down first), or with `centred` a point the box grows around. Returns the first box that
+ * reaches at least `minW` by `minH`, or null when the bucket has no such room.
+ */
+export function roomInBucket(
+  board: Board,
+  bucket: Item,
+  at: { x: number; y: number },
+  w: number,
+  h: number,
+  centred = false,
+  minW = 28,
+  minH = 14,
+): Slot | null {
+  const c = GAP;
+  const left = bucket.x + PAD;
+  const top = bucket.y + HEADER + PAD;
+  const cols = Math.floor((bucket.x + bucket.w - PAD - left) / c + 0.001);
+  const rows = Math.floor((bucket.y + bucket.h - PAD - top) / c + 0.001);
+  if (cols < 1 || rows < 1) return null;
+  const kids = childrenOf(board, bucket.id);
+  const free: boolean[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let q = 0; q < cols; q++) {
+      const x0 = left + q * c;
+      const y0 = top + r * c;
+      free.push(!kids.some((k) => x0 + c > k.x - GAP && x0 < k.x + k.w + GAP && y0 + c > k.y - GAP && y0 < k.y + k.h + GAP));
+    }
+  }
+  const isFree = (q: number, r: number) => free[r * cols + q];
+  const wantC = Math.max(1, Math.floor(w / c));
+  const wantR = Math.max(1, Math.floor(h / c));
+  const needC = Math.min(wantC, Math.max(1, Math.ceil(minW / c)));
+  const needR = Math.min(wantR, Math.max(1, Math.ceil(minH / c)));
+  const colFree = (q: number, r0: number, r1: number) => {
+    for (let r = r0; r < r1; r++) if (!isFree(q, r)) return false;
+    return true;
+  };
+  const rowFree = (r: number, q0: number, q1: number) => {
+    for (let q = q0; q < q1; q++) if (!isFree(q, r)) return false;
+    return true;
+  };
+  // Distance in squares from the square holding `at`, so a pad added at a card's corner lines up with it.
+  const qa = Math.floor((at.x - left) / c + 0.001);
+  const ra = Math.floor((at.y - top) / c + 0.001);
+  const starts: { q: number; r: number; d: number }[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let q = 0; q < cols; q++) {
+      if (isFree(q, r)) starts.push({ q, r, d: (q - qa) ** 2 + (r - ra) ** 2 });
+    }
+  }
+  starts.sort((a, b) => a.d - b.d);
+  for (const s of starts) {
+    let q0 = s.q;
+    let q1 = s.q + 1;
+    let r0 = s.r;
+    let r1 = s.r + 1;
+    let grew = true;
+    while (grew) {
+      grew = false;
+      if (q1 - q0 < wantC && q1 < cols && colFree(q1, r0, r1)) {
+        q1++;
+        grew = true;
+      }
+      if (r1 - r0 < wantR && r1 < rows && rowFree(r1, q0, q1)) {
+        r1++;
+        grew = true;
+      }
+      // From a corner, grow back left and up only once right and down are stuck.
+      if (grew && !centred) continue;
+      if (q1 - q0 < wantC && q0 > 0 && colFree(q0 - 1, r0, r1)) {
+        q0--;
+        grew = true;
+      }
+      if (r1 - r0 < wantR && r0 > 0 && rowFree(r0 - 1, q0, q1)) {
+        r0--;
+        grew = true;
+      }
+    }
+    if (q1 - q0 >= needC && r1 - r0 >= needR) {
+      return { x: left + q0 * c, y: top + r0 * c, w: (q1 - q0) * c, h: (r1 - r0) * c };
+    }
+  }
+  return null;
+}
+
+/**
  * Moves a card into another bucket (a flow step): it keeps its size and goes below the cards
  * already there, in line with them. The caller settles the board afterwards.
  */
