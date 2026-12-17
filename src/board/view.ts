@@ -13,8 +13,7 @@ import {
   renameOption as renameOptionInBoard,
 } from './lists';
 import { closestBoxPoint, curveMidpoint, distToString, edgePoint, restPoint, type Pt } from './strings';
-import { clampZoom, fitCamera, screenToWorld, worldToScreen } from './camera';
-import { SHRINK, shrinkBoard } from './compact';
+import { fitCamera, screenToWorld, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
@@ -134,11 +133,6 @@ export interface View {
   reorderingId(): Id | null;
   /** After a drag in reorder: lands the card in the nearest slot. False when not a reorder drag. */
   reorderDrop(id: Id): boolean;
-  /**
-   * Halves the whole board (positions, sizes, set text sizes) and doubles the zoom, so nothing
-   * seems to move on screen. One undo step. False when the board is empty.
-   */
-  shrinkBoard(): boolean;
   setFlow(ids: Id[], on: boolean): void;
   setPriority(ids: Id[], priority: Priority | null): void;
   setAsks(id: Id, asks: Ask[], tag?: string): void;
@@ -1637,39 +1631,6 @@ export function createView(
         }
       });
       commit(bucket.id);
-      return true;
-    },
-    shrinkBoard() {
-      if (!Object.keys(board.items).length) return false;
-      endReorder();
-      hooks.beforeChange?.();
-      shrinkBoard(board, SHRINK);
-      // Keep the world point at the screen centre where it is, at double the zoom.
-      const centre = screenToWorld(camera, width / 2, height / 2);
-      const zoom = clampZoom(camera.zoom / SHRINK);
-      camera.zoom = zoom;
-      camera.x = width / 2 - centre.x * SHRINK * zoom;
-      camera.y = height / 2 - centre.y * SHRINK * zoom;
-      fit = null;
-      camDirty = true;
-      // Jump, not spring: the board should look the same, just smaller in world units.
-      for (const [id, d] of drawn) {
-        const item = board.items[id];
-        if (!item) continue;
-        d.x = item.x;
-        d.y = item.y;
-        d.w = item.w;
-        d.h = item.h;
-        d.vx = d.vy = d.vw = d.vh = 0;
-        d.moving = false;
-        applyFace(item, d);
-        writeItem(item, d);
-      }
-      syncStrings(true);
-      aidDirty = true;
-      restack();
-      emit();
-      hooks.cameraMove?.();
       return true;
     },
     setPriority(ids, priority) {

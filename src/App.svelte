@@ -1001,14 +1001,6 @@
               toolsOpen = false;
             }}
           >Fit all</button>
-          <button
-            type="button"
-            title="Halve every note and bucket on this board, to match the smaller sizes. Undo puts it back."
-            onclick={() => {
-              view?.shrinkBoard();
-              toolsOpen = false;
-            }}
-          >Shrink board</button>
         </div>
       {/if}
       <div class="tools-row">
@@ -1070,11 +1062,6 @@
       <button type="button" class="toggle" aria-pressed={drawing} onclick={() => view?.setDrawMode(!drawing)}>Draw bucket</button>
       <button type="button" title="You can also paste a screenshot, or drop a file on the canvas" onclick={() => pictureInput?.click()}>Add picture</button>
       <button type="button" onclick={() => view?.fitAll(insets())}>Fit all</button>
-      <button
-        type="button"
-        title="Halve every note and bucket on this board, to match the smaller sizes. Undo puts it back."
-        onclick={() => view?.shrinkBoard()}
-      >Shrink board</button>
     {/if}
   </div>
   <Sidebar

@@ -10,7 +10,7 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 - Dark neutral palette, all in CSS variables (a draft; the owner has not picked colours). One light-blue accent, only for selection, drop target, draw mode and focus.
 - Dot grid and spring motion are the identity. Only the dragged item has a shadow. Deeper buckets are slightly lighter.
 - Buttons are real elements, 44px tall, with visible focus rings.
-- Compact board scale: note text defaults to 4, gaps and bucket padding are 7, the bucket header is 14, the default grid is 14 (Medium). Note padding is in em, so tiny text gets tiny margins. Boards made at the old scale are halved with Tools, Shrink board (`compact.ts`).
+- Compact board scale: note text defaults to 4, gaps and bucket padding are 7, the bucket header is 14, the default grid is 14 (Medium). Note padding is in em, so tiny text gets tiny margins. The Shrink board button is gone; `compact.ts` is no longer used by the app.
 - Tidy layout (`tidy.ts`, used by `board.mjs tidy` and new cards): text 4, everything on the 14 grid, cards 133 wide, rows share a height, columns share a width, each flow stays in one row.
 - Priorities use WoW rarity colours (Extreme is legendary orange). Agent questions are pink (`--ask`).
 

@@ -2,7 +2,7 @@ import type { Board, Id, Item } from './types';
 import { depthOf, moveItem } from './model';
 import { gridSize } from './grid';
 
-// Compact scale: half the old sizes, so small text can use the space. Shrink board halves old boards to match.
+// Compact scale: half the old sizes, so small text can use the space.
 export const GAP = 7;
 export const PAD = 7;
 export const HEADER = 14;
