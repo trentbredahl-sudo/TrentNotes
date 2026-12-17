@@ -1493,6 +1493,13 @@
     transition: right 180ms ease-out;
   }
 
+  /* PC: one column of buttons, all as wide as the widest label. The minimum fits
+     "Grid: Extra large", so the column does not jump as the grid label changes. */
+  .tools:not(.phone-tools) {
+    align-items: stretch;
+    min-width: 11em;
+  }
+
   .tools-row {
     display: flex;
     gap: 8px;
