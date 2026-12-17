@@ -20,6 +20,8 @@
     onCrop?: () => void;
     onOpen?: () => void;
     onEditText?: () => void;
+    /** Pads only: add a checkbox to every line, or take them off. */
+    onChecks?: { label: string; action: () => void };
     onFormat?: () => void;
     onDuplicate?: () => void;
     onFitToText?: () => void;
@@ -45,6 +47,7 @@
     onCrop,
     onOpen,
     onEditText,
+    onChecks,
     onFormat,
     onDuplicate,
     onFitToText,
@@ -187,6 +190,9 @@
   {/if}
   {#if onEditText}
     <button type="button" role="menuitem" onclick={onEditText}>Edit text</button>
+  {/if}
+  {#if onChecks}
+    <button type="button" role="menuitem" onclick={onChecks.action}>{onChecks.label}</button>
   {/if}
   {#if onRename}
     <button type="button" role="menuitem" onclick={onRename}>Rename</button>

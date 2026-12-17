@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasChecks, parsePadLines, toggleCheckLine } from '../src/board/checks';
+import { addChecks, allChecked, hasChecks, parsePadLines, removeChecks, toggleCheckLine } from '../src/board/checks';
 
 describe('pad checkboxes', () => {
   it('reads plain, open and ticked lines', () => {
@@ -24,5 +24,23 @@ describe('pad checkboxes', () => {
     expect(toggleCheckLine(text, 2)).toBe('Bugs\n[ ] one\n- [ ] two');
     expect(toggleCheckLine(text, 0)).toBe(text);
     expect(toggleCheckLine(text, 9)).toBe(text);
+  });
+
+  it('adds a box to every line with text, keeping ticks and blank lines', () => {
+    expect(addChecks('milk\n\n- eggs\n[x] bread\n  tea')).toBe('[ ] milk\n\n[ ] eggs\n[x] bread\n  [ ] tea');
+    expect(addChecks('[ ] a\n[x] b')).toBe('[ ] a\n[x] b');
+  });
+
+  it('removes every box and keeps the text', () => {
+    expect(removeChecks('[ ] milk\n\n- [x] eggs\nplain\n  [X] tea')).toBe('milk\n\neggs\nplain\n  tea');
+  });
+
+  it('knows when every line already has a box', () => {
+    expect(allChecked('[ ] a\n\n[x] b')).toBe(true);
+    expect(allChecked('[ ] a\nb')).toBe(false);
+    expect(allChecked('plain')).toBe(false);
+    expect(allChecked('')).toBe(false);
+    expect(allChecked(removeChecks(addChecks('a\nb')))).toBe(false);
+    expect(allChecked(addChecks('a\nb'))).toBe(true);
   });
 });

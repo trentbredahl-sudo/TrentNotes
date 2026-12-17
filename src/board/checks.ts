@@ -22,6 +22,31 @@ export function hasChecks(text: string): boolean {
   return parsePadLines(text).some((l) => l.check !== null);
 }
 
+/** True when every line with text has a checkbox (and there is at least one). */
+export function allChecked(text: string): boolean {
+  const lines = parsePadLines(text).filter((l) => l.check !== null || l.text.trim());
+  return lines.length > 0 && lines.every((l) => l.check !== null);
+}
+
+/** Puts an empty checkbox in front of every line with text that has none. Blank lines stay blank. */
+export function addChecks(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => (!line.trim() || CHECK.test(line) ? line : line.replace(/^(\s*)(?:[-*]\s+)?/, '$1[ ] ')))
+    .join('\n');
+}
+
+/** Takes the checkbox off every line, keeping the text. */
+export function removeChecks(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const m = CHECK.exec(line);
+      return m ? `${m[1].replace(/[-*]\s+$/, '')}${m[3]}` : line;
+    })
+    .join('\n');
+}
+
 /** Flips the checkbox on one line. Returns the text unchanged when that line has no checkbox. */
 export function toggleCheckLine(text: string, index: number): string {
   const lines = text.split('\n');

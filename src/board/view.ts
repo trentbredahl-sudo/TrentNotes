@@ -17,7 +17,7 @@ import { fitCamera, screenToWorld, worldToScreen } from './camera';
 import { adoptInto, bucketAt, centreOf, depthOf, descendantsOf, duplicateTree, labelOf, reparent } from './model';
 import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
-import { parsePadLines, toggleCheckLine } from './checks';
+import { addChecks, parsePadLines, removeChecks, toggleCheckLine } from './checks';
 import { askState } from './asks';
 import { aspectOf, newPicSize, placePic, type Rect } from './pics';
 import { pictureUrl, whenPictureArrives } from '../pictures';
@@ -98,6 +98,8 @@ export interface View {
   partAt(target: EventTarget | null): string | null;
   /** Ticks or unticks a checkbox line in a pad. One undo step. */
   toggleCheck(id: Id, line: number): void;
+  /** Adds a checkbox to every line of these pads, or takes them all off. One undo step. */
+  setPadChecks(ids: Id[], on: boolean): void;
   setHeld(id: Id | null): void;
   setSelected(id: Id | null): void;
   /** The primary selected item: the one Same size copies and the group snaps by. */
@@ -321,6 +323,7 @@ export function createView(
     d.el.dataset.v = f.valign;
     d.el.dataset.wrap = f.wrap;
     d.el.style.setProperty('--fs', `${f.size}px`);
+    d.el.style.setProperty('--fs-n', String(f.size)); // the same size as a plain number, for scale()
     applyPic(item, d);
   }
 
@@ -409,6 +412,10 @@ export function createView(
       box.dataset.line = String(i);
       box.setAttribute('role', 'checkbox');
       box.setAttribute('aria-checked', String(line.check));
+      // The drawn box lives in a child, so it can be drawn big and scaled down (see .pad-box).
+      const drawnBox = document.createElement('span');
+      drawnBox.className = 'pad-box';
+      box.append(drawnBox);
       const text = document.createElement('span');
       text.className = line.check ? 'pad-line done' : 'pad-line';
       text.textContent = line.text;
@@ -1463,6 +1470,21 @@ export function createView(
       item.title = next;
       paintLabel(item, d.label);
       commit(id);
+    },
+    setPadChecks(ids, on) {
+      const changes = ids
+        .map((id) => board.items[id])
+        .filter((item) => item?.kind === 'note' && item.mode === 'pad' && !item.pic)
+        .map((item) => ({ item, next: on ? addChecks(item.title) : removeChecks(item.title) }))
+        .filter((c) => c.next !== c.item.title && c.next.trim());
+      if (!changes.length) return;
+      hooks.beforeChange?.();
+      for (const { item, next } of changes) {
+        item.title = next;
+        const d = drawn.get(item.id);
+        if (d) paintLabel(item, d.label);
+      }
+      commit(changes[0].item.id);
     },
     commit,
     itemIdAt(target) {

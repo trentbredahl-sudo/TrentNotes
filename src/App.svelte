@@ -24,6 +24,7 @@
   import { createHistory } from './board/history';
   import { boardToMarkdown } from './board/markdown';
   import { faceOf } from './board/face';
+  import { allChecked } from './board/checks';
   import { DEFAULT_GRID, GRID_SIZES, isGridSize, type GridSize } from './board/grid';
   import type { Layout } from './board/arrange';
   import ArrangePicker from './ArrangePicker.svelte';
@@ -471,9 +472,14 @@
 
   const menuTint = $derived.by(() => {
     version;
-    if (!view || !menu) return { color: null, clear: false, priority: null };
+    if (!view || !menu) return { color: null, clear: false, priority: null, allChecked: false };
     const item = view.board.items[menu.id];
-    return { color: item?.color ?? null, clear: Boolean(item?.clear), priority: item?.priority ?? null };
+    return {
+      color: item?.color ?? null,
+      clear: Boolean(item?.clear),
+      priority: item?.priority ?? null,
+      allChecked: allChecked(item?.title ?? ''),
+    };
   });
 
   const optionLists = $derived.by(() => {
@@ -1170,6 +1176,17 @@
             const id = m.id;
             closeMenu(false);
             view?.startEdit(id);
+          }
+        : undefined}
+      onChecks={m.kind === 'note' && m.mode === 'pad' && !m.pic
+        ? {
+            label: menuTint.allChecked ? 'Remove checkboxes' : 'Add checkboxes',
+            action: () => {
+              const ids = menuGroup(m.id);
+              const on = !menuTint.allChecked;
+              closeMenu(true);
+              view?.setPadChecks(ids, on);
+            },
           }
         : undefined}
       onFormat={m.kind === 'note' && !m.pic

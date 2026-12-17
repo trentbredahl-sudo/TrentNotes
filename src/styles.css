@@ -223,7 +223,11 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* Pad lines that start with [ ] or [x]: a box drawn at text size, tapped to tick. */
+/* Pad lines that start with [ ] or [x]: a box at text size, tapped to tick.
+   .pad-check only holds the space (0.9em). The visible .pad-box is drawn at 100px text
+   (90px square) and scaled down to the real text size. Drawn at the tiny size itself
+   (3.6px at text 4), the browser rounded each box to whole pixels before the zoom, so
+   boxes came out different sizes and not square. */
 .board .pad-check {
   position: relative;
   display: inline-block;
@@ -231,8 +235,6 @@ body {
   height: 0.9em;
   margin-right: 0.4em;
   vertical-align: -0.1em;
-  border-radius: 0.15em;
-  box-shadow: inset 0 0 0 0.1em var(--text-dim);
   cursor: pointer;
 }
 
@@ -243,20 +245,33 @@ body {
   inset: -0.35em;
 }
 
-.board .pad-check[aria-checked='true'] {
+.board .pad-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 90px;
+  height: 90px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 9px var(--text-dim);
+  transform-origin: 0 0;
+  transform: scale(calc(var(--fs-n, 4) / 100));
+  pointer-events: none;
+}
+
+.board .pad-check[aria-checked='true'] .pad-box {
   background: var(--accent);
   box-shadow: none;
 }
 
-.board .pad-check[aria-checked='true']::after {
+.board .pad-check[aria-checked='true'] .pad-box::after {
   content: '';
   position: absolute;
-  left: 0.3em;
-  top: 0.12em;
-  width: 0.22em;
-  height: 0.45em;
+  left: 30px;
+  top: 12px;
+  width: 22px;
+  height: 45px;
   border: solid var(--bg);
-  border-width: 0 0.11em 0.11em 0;
+  border-width: 0 11px 11px 0;
   transform: rotate(45deg);
 }
 
