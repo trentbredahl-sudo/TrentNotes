@@ -125,18 +125,20 @@
   .remove-btn {
     min-height: 44px;
     padding: 0 10px;
-    background: var(--note);
-    color: #ff9b9b;
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-danger);
+    border: 1px solid var(--btn-danger);
+    border-radius: var(--btn-radius);
     font: inherit;
     font-size: 13px;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
   }
 
   .remove-btn:hover {
-    background: #454c55;
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 
   .select-label:focus-visible,
