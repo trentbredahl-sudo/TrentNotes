@@ -422,10 +422,12 @@
   .sidebar-actions button {
     flex: 1;
     min-height: 44px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    transition: var(--btn-ease);
     font: inherit;
     cursor: pointer;
   }
@@ -466,10 +468,12 @@
   .sidebar-head button {
     min-height: 44px;
     min-width: 44px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    transition: var(--btn-ease);
     font: inherit;
     cursor: pointer;
   }
@@ -551,18 +555,14 @@
     flex: none;
     min-height: 28px;
     padding: 0 8px;
-    background: none;
-    border: 1px solid var(--bar-border);
-    border-radius: 6px;
+    background: var(--btn-face);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     color: var(--text-dim);
     font-size: 12px;
     cursor: pointer;
-  }
-
-  .row-open:hover {
-    color: var(--text);
-    border-color: var(--note-border);
-    background: var(--note);
+    transition: var(--btn-ease);
   }
 
   .row-edit {
@@ -667,10 +667,12 @@
     flex: 1 1 auto;
     min-height: 40px;
     padding: 0 10px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    transition: var(--btn-ease);
     font: inherit;
     font-size: 13px;
     cursor: pointer;
@@ -690,10 +692,12 @@
   .bin-row button {
     min-height: 44px;
     padding: 0 12px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    transition: var(--btn-ease);
     font: inherit;
     cursor: pointer;
   }
@@ -707,8 +711,37 @@
     cursor: default;
   }
 
-  .danger-btn {
-    color: #ff9b9b;
+  .sidebar-actions button:hover:not(:disabled),
+  .sidebar-head button:hover:not(:disabled),
+  .board-io-btns button:hover:not(:disabled),
+  .bin-head button:hover:not(:disabled),
+  .confirm-actions button:hover:not(:disabled),
+  .bin-row button:hover:not(:disabled),
+  .row-open:hover {
+    background: var(--btn-face-hover);
+    color: var(--btn-text);
+  }
+
+  .sidebar-actions button:active:not(:disabled),
+  .sidebar-head button:active:not(:disabled),
+  .board-io-btns button:active:not(:disabled),
+  .bin-head button:active:not(:disabled),
+  .confirm-actions button:active:not(:disabled),
+  .bin-row button:active:not(:disabled),
+  .row-open:active {
+    border-color: var(--bevel-pressed);
+  }
+
+  .bin-head .danger-btn,
+  .confirm-actions .danger-btn {
+    color: var(--btn-danger);
+    border-color: var(--btn-danger);
+  }
+
+  .bin-head .danger-btn:hover:not(:disabled),
+  .confirm-actions .danger-btn:hover:not(:disabled) {
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 
   .confirm-box {

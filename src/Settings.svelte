@@ -219,22 +219,35 @@
     flex: none;
     min-height: 44px;
     padding: 0 10px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
   }
 
   .list-card button:hover:not(:disabled),
   .add-list-btn:hover {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .list-card button:active:not(:disabled),
+  .add-list-btn:active {
+    border-color: var(--bevel-pressed);
   }
 
   .list-card button.danger-btn {
-    color: #ff9b9b;
+    color: var(--btn-danger);
+    border-color: var(--btn-danger);
+  }
+
+  .list-card button.danger-btn:hover:not(:disabled) {
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 
   .list-card button:disabled {

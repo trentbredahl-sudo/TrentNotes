@@ -89,12 +89,23 @@
   .close {
     min-height: 44px;
     padding: 0 14px;
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
-    background: var(--note);
-    color: var(--text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
     font: inherit;
     cursor: pointer;
+    transition: var(--btn-ease);
+  }
+
+  .close:hover {
+    background: var(--btn-face-hover);
+  }
+
+  .close:active,
+  .tile:active {
+    border-color: var(--bevel-pressed);
   }
 
   .tiles {
@@ -110,17 +121,19 @@
     gap: 6px;
     min-height: 44px;
     padding: 8px;
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
     font: inherit;
     font-size: 13px;
     cursor: pointer;
+    transition: var(--btn-ease);
   }
 
   .tile:hover {
-    border-color: var(--text-dim);
+    background: var(--btn-face-hover);
   }
 
   .tile:focus-visible,

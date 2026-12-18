@@ -400,12 +400,22 @@
   button {
     min-height: 44px;
     padding: 0 8px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
+    transition: var(--btn-ease);
+  }
+
+  button:hover:not(:disabled) {
+    background: var(--btn-face-hover);
+  }
+
+  button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
   }
 
   .row > button {
@@ -430,8 +440,6 @@
     align-items: center;
     gap: 8px;
     padding: 0 12px;
-    background: var(--bg);
-    border-color: var(--bar-border);
     font-weight: 600;
     text-align: left;
   }
@@ -480,9 +488,13 @@
 
   .lockbar button {
     padding: 0 16px;
-    color: var(--accent);
-    border-color: var(--accent);
+    background: var(--btn-primary);
+    color: var(--btn-primary-text);
     font-weight: 600;
+  }
+
+  .lockbar button:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
   }
 
   .list {
@@ -613,7 +625,13 @@
   }
 
   .danger {
-    color: #ff9b9b;
+    color: var(--btn-danger);
+    border-color: var(--btn-danger);
+  }
+
+  .danger:hover:not(:disabled) {
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 
   .confirm p,

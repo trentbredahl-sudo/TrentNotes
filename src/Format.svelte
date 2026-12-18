@@ -338,13 +338,15 @@
   .step-btn,
   .action-btn {
     min-height: 44px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
   }
 
   .step-btn {
@@ -359,7 +361,18 @@
 
   .step-btn:hover:not(:disabled),
   .action-btn:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .step-btn:active:not(:disabled),
+  .action-btn:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
+  }
+
+  .step-btn:disabled,
+  .action-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .step-btn:focus-visible,

@@ -273,8 +273,20 @@
     white-space: nowrap;
   }
 
+  .table-controls button {
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
+    transition: var(--btn-ease);
+  }
+
   .table-controls button:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .table-controls button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
   }
 
   .table-controls button:disabled {
@@ -283,7 +295,13 @@
   }
 
   .table-controls button.danger-btn {
-    color: #ff9b9b;
+    color: var(--btn-danger);
+    border-color: var(--btn-danger);
+  }
+
+  .table-controls button.danger-btn:hover:not(:disabled) {
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 
   .table-controls button:focus-visible,

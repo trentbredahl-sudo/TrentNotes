@@ -311,17 +311,24 @@
   .settings-btn {
     min-height: 44px;
     padding: 0 14px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
+    transition: var(--btn-ease);
   }
 
   .close-btn:hover,
   .settings-btn:hover {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .close-btn:active,
+  .settings-btn:active {
+    border-color: var(--bevel-pressed);
   }
 
   .close-btn:focus-visible,
@@ -408,17 +415,23 @@
     flex: none;
     min-height: 44px;
     padding: 0 12px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
   }
 
   .notepad-toolbar button:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .notepad-toolbar button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
   }
 
   .notepad-toolbar button:disabled {
@@ -432,9 +445,13 @@
   }
 
   .notepad-toolbar button[aria-pressed='true'] {
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--btn-primary);
+    color: var(--btn-primary-text);
     font-weight: 600;
+  }
+
+  .notepad-toolbar button[aria-pressed='true']:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
   }
 
   .notepad-body {

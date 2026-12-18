@@ -45,6 +45,22 @@
   --tint-plum-ring: #5f536f;
   --tint-dusk: #34454d;
   --tint-dusk-ring: #4a636f;
+  /* Buttons: classic bevel look. Square corners, raised face, light edge top/left,
+     dark edge bottom/right; the edges swap on press. Borders only, no shadow. */
+  --btn-face: #252526;
+  --btn-face-hover: #3c3c3c;
+  --btn-text: #e4e6ea;
+  --bevel-light: #585858;
+  --bevel-dark: #0c0c0c;
+  --bevel: var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  --bevel-pressed: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  --btn-primary: #d4d4d4;
+  --btn-primary-hover: #ffffff;
+  --btn-primary-text: #1e1e1e;
+  --btn-danger: #f48771;
+  --btn-danger-text: #1e1e1e;
+  --btn-radius: 0;
+  --btn-ease: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   --radius: 8px;
   --item-radius: 4px; /* notes on the canvas, at the compact board scale */
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
