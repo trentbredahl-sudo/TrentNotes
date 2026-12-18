@@ -300,7 +300,7 @@
   }
 
   button:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--hover);
   }
 
   button:disabled {
@@ -317,7 +317,7 @@
   }
 
   .danger {
-    color: #ff9b9b;
+    color: var(--danger);
   }
 
   textarea:focus-visible,
