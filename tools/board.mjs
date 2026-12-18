@@ -25,6 +25,9 @@
 //   node tools/board.mjs clear-done <board>|--all --user-approved     (moves Done and Fixed cards to the recycle bin)
 //   node tools/board.mjs request <board> <card> <text>                (the owner's request, or a reply to keep one going)
 //   node tools/board.mjs requests [--json]                           (agent requests waiting for a run, oldest first)
+//   node tools/board.mjs testing [--json]   (cards in testing columns with the project commit they were tested from;
+//                                            every board write keeps testing.json current)
+//   node tools/board.mjs testing-reset <board> <card>                (rechecked: compare from the current main commit)
 //   node tools/board.mjs request-reply <board> <card> --file <path> --outcome done|stopped|failed
 //                        [--branch <name>] [--usage <json>] [--move]   (adds the agent's report; --move: to the testing column)
 //   node tools/board.mjs help
@@ -57,7 +60,7 @@ const home = await import('../src/board/home.ts');
 const asks = await import('../src/board/asks.ts');
 const upkeep = await import('../src/board/upkeep.ts');
 const requests = await import('../src/board/requests.ts');
-const { boardToMarkdown } = await import('../src/board/markdown.ts');
+const { boardToMarkdown, noteText } = await import('../src/board/markdown.ts');
 const { validateBoard, emptyBoard } = await import('../src/board/storage.ts');
 const { boardFile, stateFile, MAIN_ID, newBoardId, validateIndex, liveBoards } = await import('../src/board/boards.ts');
 
@@ -142,9 +145,69 @@ function writeBoard(id, board) {
   mkdirSync(join(dir, 'boards'), { recursive: true });
   writeFileSync(join(dir, boardFile(id)), JSON.stringify(board));
   writeFileSync(join(dir, stateFile(id)), boardToMarkdown(board));
+  syncTesting(id, board);
+}
+
+// ---------- Testing record (testing.json) ----------
+// For each card in a testing column (Ready to test, Fix ready to test), the project's main commit when it got
+// there. The Git tidy compares later commits against it to say when something under test may have changed.
+const TESTING_STAGES = ['ready to test', 'fix ready to test'];
+const testingFile = () => join(dir, 'testing.json');
+function readTesting() {
+  try {
+    return JSON.parse(readFileSync(testingFile(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+function projectMain(name) {
+  const repo = join('C:/GeneralProjects', name);
+  if (!existsSync(join(repo, '.git'))) return null;
+  for (const b of ['main', 'master']) {
+    try {
+      return { repo, branch: b, commit: execFileSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', `refs/heads/${b}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
+    } catch {
+      /* try the next name */
+    }
+  }
+  return null;
+}
+function testingCards(board) {
+  const stages = new Set(
+    Object.values(board.items)
+      .filter((i) => i.kind === 'bucket' && i.parent === null && TESTING_STAGES.includes(i.title.trim().toLowerCase()))
+      .map((i) => i.id),
+  );
+  return Object.values(board.items).filter((i) => i.kind === 'note' && stages.has(i.parent));
+}
+/** Records new testing cards on this board and forgets ones that left. Writes testing.json only on change. */
+function syncTesting(id, board, all = readTesting()) {
+  const name = liveBoards(readIndex()).find((m) => m.id === id)?.name;
+  const cards = testingCards(board);
+  const before = JSON.stringify(all[id] ?? {});
+  const kept = {};
+  let main;
+  for (const c of cards) {
+    if (all[id]?.[c.id]) {
+      kept[c.id] = all[id][c.id];
+      continue;
+    }
+    if (main === undefined) main = name ? projectMain(name) : null;
+    if (!main) continue; // no git folder for this board: nothing to compare
+    kept[c.id] = { commit: main.commit, branch: main.branch, at: new Date().toISOString() };
+  }
+  if (Object.keys(kept).length) all[id] = kept;
+  else delete all[id];
+  if (JSON.stringify(all[id] ?? {}) !== before) writeFileSync(testingFile(), JSON.stringify(all, null, 2) + '\n');
+  return all;
 }
 
 function findCardOrFail(board, query) {
+  if (query.startsWith('id:')) {
+    const byId = board.items[query.slice(3)];
+    if (!byId || byId.kind !== 'note') fail(`No card with id ${query.slice(3)}.`);
+    return byId;
+  }
   const card = project.findCard(board, query);
   if (!card) fail(`No single card matches "${query}". Use more of its title.`);
   return card;
@@ -516,6 +579,40 @@ switch (cmd) {
     if (opts.json) console.log(JSON.stringify(open));
     else if (!open.length) console.log('No agent requests waiting.');
     else for (const r of open) console.log(`${r.boardName} | ${r.card} | ${r.request.slice(0, 80)}`);
+    break;
+  }
+  case 'testing': {
+    // Syncs the record on every board (catches moves made in the app), saves, then lists the cards.
+    pull();
+    let all = readTesting();
+    for (const m of liveBoards(readIndex())) all = syncTesting(m.id, readBoard(m.id), all);
+    save('Update the testing record');
+    const out = [];
+    for (const m of liveBoards(readIndex())) {
+      const board = readBoard(m.id);
+      for (const c of testingCards(board)) {
+        const rec = all[m.id]?.[c.id];
+        if (!rec) continue;
+        out.push({ board: m.id, boardName: m.name, cardId: c.id, card: home.shortLabel(c), stage: board.items[c.parent].title, ...rec, text: noteText(c) });
+      }
+    }
+    if (opts.json) console.log(JSON.stringify(out));
+    else for (const o of out) console.log(`${o.boardName}\t${o.stage}\t${o.card}\tfrom ${o.commit.slice(0, 7)} (${o.at.slice(0, 10)})`);
+    break;
+  }
+  case 'testing-reset': {
+    // The owner rechecked a card: compare from the project's current main commit from now on.
+    if (rest.length < 2) fail('testing-reset <board> <card|id:ID>');
+    pull();
+    const id = boardId(rest[0]);
+    const card = findCardOrFail(readBoard(id), rest[1]);
+    const all = readTesting();
+    const m = liveBoards(readIndex()).find((b) => b.id === id);
+    const main = m ? projectMain(m.name) : null;
+    if (!all[id]?.[card.id] || !main) fail('That card is not in a testing column of a git project.');
+    all[id][card.id] = { commit: main.commit, branch: main.branch, at: new Date().toISOString() };
+    writeFileSync(testingFile(), JSON.stringify(all, null, 2) + '\n');
+    save(`Rechecked "${home.shortLabel(card)}"`);
     break;
   }
   case 'request-reply': {
