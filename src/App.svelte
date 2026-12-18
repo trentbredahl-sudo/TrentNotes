@@ -1421,18 +1421,25 @@
   .tools button {
     min-height: 44px;
     padding: 0 16px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
   }
 
   .topbar button:hover:not(:disabled),
   .tools button:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .topbar button:active:not(:disabled),
+  .tools button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
   }
 
   .tools button:disabled {
@@ -1461,9 +1468,13 @@
   }
 
   .add-btn.primary {
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--btn-primary);
+    color: var(--btn-primary-text);
     font-weight: 600;
+  }
+
+  .add-btn.primary:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
   }
 
   .add-btn[aria-disabled='true'] {
@@ -1474,9 +1485,15 @@
   .sidebar-toggle[aria-expanded='true'],
   .tools .toggle[aria-pressed='true'],
   .tools .toggle[aria-expanded='true'] {
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--btn-primary);
+    color: var(--btn-primary-text);
     font-weight: 600;
+  }
+
+  .sidebar-toggle[aria-expanded='true']:hover,
+  .tools .toggle[aria-pressed='true']:hover:not(:disabled),
+  .tools .toggle[aria-expanded='true']:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
   }
 
   .glyph {
@@ -1560,13 +1577,28 @@
   .notice button {
     min-height: 36px;
     padding: 0 12px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
+  }
+
+  .notice button:hover:not(:disabled) {
+    background: var(--btn-face-hover);
+  }
+
+  .notice button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
+  }
+
+  .notice button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .notice.conflict {
@@ -1594,19 +1626,21 @@
     transform: translate(-50%, -50%);
     min-height: 44px;
     padding: 0 14px;
-    background: var(--bar);
-    color: #ff9b9b;
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-danger);
+    border: 1px solid var(--btn-danger);
+    border-radius: var(--btn-radius);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
     z-index: 40;
+    transition: var(--btn-ease);
   }
 
   .link-remove:hover {
-    background: var(--note);
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 
   .link-remove:focus-visible {
