@@ -22,7 +22,7 @@
   import { addProjectLayout, stateText } from './board/project';
   import { stressBoard } from './board/stress';
   import { createHistory } from './board/history';
-  import { boardToMarkdown } from './board/markdown';
+  import { boardToMarkdown, noteText } from './board/markdown';
   import { faceOf } from './board/face';
   import { allChecked } from './board/checks';
   import { DEFAULT_GRID, GRID_SIZES, isGridSize, type GridSize } from './board/grid';
@@ -847,6 +847,31 @@
     view.load(valid);
   }
 
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Puts text on the clipboard. Falls back to a hidden textarea where the Clipboard API is missing. */
+  async function copyText(text: string) {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(area);
+      area.select();
+      ok = document.execCommand('copy');
+      area.remove();
+    }
+    notice = ok ? 'Copied the text.' : 'Could not copy. Open the note and select the text instead.';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      if (notice?.startsWith('Copied') || notice?.startsWith('Could not copy')) notice = null;
+    }, 3000);
+  }
+
   function openNote(id: string) {
     if (!view) return;
     const item = view.board.items[id];
@@ -1220,6 +1245,13 @@
             const id = m.id;
             closeMenu(false);
             view?.startEdit(id);
+          }
+        : undefined}
+      onCopy={m.kind === 'note' && !m.pic
+        ? () => {
+            const item = view?.board.items[m.id];
+            closeMenu(false);
+            if (item) void copyText(noteText(item));
           }
         : undefined}
       onChecks={m.kind === 'note' && m.mode === 'pad' && !m.pic

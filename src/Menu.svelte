@@ -21,6 +21,8 @@
     onCrop?: () => void;
     onOpen?: () => void;
     onEditText?: () => void;
+    /** Notes only: copy the whole text to the clipboard. */
+    onCopy?: () => void;
     /** Pads only: add a checkbox to every line, or take them off. */
     onChecks?: { label: string; action: () => void };
     onFormat?: () => void;
@@ -49,6 +51,7 @@
     onCrop,
     onOpen,
     onEditText,
+    onCopy,
     onChecks,
     onFormat,
     onDuplicate,
@@ -192,6 +195,9 @@
   {/if}
   {#if onEditText}
     <button type="button" role="menuitem" onclick={onEditText}>Edit text</button>
+  {/if}
+  {#if onCopy}
+    <button type="button" role="menuitem" onclick={onCopy}>Copy text</button>
   {/if}
   {#if onChecks}
     <button type="button" role="menuitem" onclick={onChecks.action}>{onChecks.label}</button>

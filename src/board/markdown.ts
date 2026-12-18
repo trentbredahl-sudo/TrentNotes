@@ -105,6 +105,13 @@ function renderBlockLines(doc: Block[]): string[] {
   return cleanBlankLines(raw);
 }
 
+/** A note's whole text for the clipboard: a pad's text as typed; otherwise the title, then its notepad. */
+export function noteText(n: Item): string {
+  if (n.mode === 'pad') return n.title.replace(/\r\n/g, '\n');
+  const body = renderBlockLines(n.doc ?? []);
+  return [n.title.trim(), ...(body.length ? ['', ...body] : [])].join('\n');
+}
+
 function renderBucketNotes(notes: Item[], out: string[]): void {
   const sorted = [...notes].sort(byName);
   const simple = sorted.filter(isSimpleNote);
