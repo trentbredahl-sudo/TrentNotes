@@ -51,6 +51,14 @@ describe('ticked checkboxes', () => {
     valid(board);
   });
 
+  it('keeps ticks in the Git review bucket', () => {
+    const board = emptyBoard();
+    board.items.g = { id: 'g', kind: 'bucket', title: 'Git review', parent: null, x: 0, y: 0, w: 300, h: 100 };
+    board.items.p = { id: 'p', kind: 'note', title: 'GIT TIDY\n[x] Merge it\n[ ] Push it', parent: 'g', x: 7, y: 21, w: 280, h: 60, mode: 'pad' };
+    expect(dropTickedOnBoard(board)).toBe(0);
+    expect(board.items.p.title).toContain('[x] Merge it');
+  });
+
   it('fully ticked needs at least one box and none open', () => {
     const board = project();
     const none = addCard(board, 'Bugs', 'No boxes', [], make)!;

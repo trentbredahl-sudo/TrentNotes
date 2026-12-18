@@ -45,6 +45,32 @@ export interface Ask {
   urgent?: true; // agents also list it on the Home board
 }
 
+/** How much of the plan one agent run used. Percents are whole numbers read before and after the run. */
+export interface RunUsage {
+  tokens: number;
+  minutes?: number;
+  model?: string; // the worker model
+  session?: [number, number]; // session percent before, after
+  week?: [number, number]; // weekly percent before, after
+}
+
+/** One message in an agent request: the owner's reply, or an agent run's report. */
+export interface RequestTurn {
+  from: 'owner' | 'agent';
+  text: string;
+  at: string; // ISO time
+  outcome?: 'done' | 'stopped' | 'failed'; // agent turns only
+  usage?: RunUsage; // agent turns only
+}
+
+/** Work the owner asks an agent to do on a card. Runs on a branch; the agent's reports land in turns. */
+export interface AgentRequest {
+  text: string;
+  at: string; // ISO time it was made
+  turns: RequestTurn[];
+  branch?: string;
+}
+
 /** A picture on a note. The file itself never changes; a crop only says which part is shown. */
 export interface Pic {
   id: string; // the file's name without its ending, made from its contents
@@ -72,6 +98,7 @@ export interface Item {
   locked?: true; // notes and buckets; present means it cannot be moved or resized
   priority?: Priority; // notes only
   asks?: Ask[]; // notes only; questions between the owner and agents
+  request?: AgentRequest; // notes only; work the owner asked an agent to do
   pic?: Pic; // notes only; present means the note shows a picture and its title is the description
   flow?: true; // notes only; present means it shows a Next button that moves it along its bucket's flow arrow
 }

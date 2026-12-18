@@ -17,10 +17,12 @@
     onPriority?: (p: Priority | null) => void;
     /** Opens the note's agent questions. One note at a time. */
     onAsks?: () => void;
+    /** Opens the note's agent request. One note at a time. */
+    onRequest?: () => void;
     onClose: () => void;
   }
 
-  let { face, sized, count = 1, onChange, onFitToText, flow = false, onFlow, priority = null, onPriority, onAsks, onClose }: Props = $props();
+  let { face, sized, count = 1, onChange, onFitToText, flow = false, onFlow, priority = null, onPriority, onAsks, onRequest, onClose }: Props = $props();
 
   const shapes: { value: Face['shape']; label: string }[] = [
     { value: 'round', label: 'Round' },
@@ -184,6 +186,9 @@
 
     {#if count <= 1 && onAsks}
       <button type="button" class="action-btn" onclick={onAsks}>Agent questions</button>
+    {/if}
+    {#if count <= 1 && onRequest}
+      <button type="button" class="action-btn" onclick={onRequest}>Agent request</button>
     {/if}
 
     {#if count <= 1}

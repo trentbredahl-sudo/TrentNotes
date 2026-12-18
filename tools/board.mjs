@@ -14,7 +14,8 @@
 //   node tools/board.mjs tidy <board>|--all                      (text 4, medium grid, matching columns and rows)
 //   node tools/board.mjs priority <board> <card> <extreme|urgent|high|medium|low|trivial|none>
 //   node tools/board.mjs asks [<board>] [--answered]             (questions waiting, or the answered ones)
-//   node tools/board.mjs ask <board> <card> <question> [--urgent]  (asks the owner; urgent also shows on Home)
+//   node tools/board.mjs ask <board> <card> <question> [--urgent] [--owner]  (asks the owner; urgent also shows on Home;
+//                        --owner: a question from the owner to agents, for when the owner dictates one)
 //   node tools/board.mjs answer <board> <card> <answer> [--ask <id>]  (answers the owner's question)
 //   node tools/board.mjs log <project> <summary> [--detail "line"]...  (Home board's Agent changes)
 //   node tools/board.mjs pad <board> <bucket> <text> | --file <path>   (replaces what the bucket holds with one pad)
@@ -22,6 +23,10 @@
 //   node tools/board.mjs finish <board> <from bucket> <to bucket>     (moves cards whose boxes are all ticked)
 //   node tools/board.mjs clear-ticked <board>|--all                   (drops ticked checkbox lines; skips Done and Fixed)
 //   node tools/board.mjs clear-done <board>|--all --user-approved     (moves Done and Fixed cards to the recycle bin)
+//   node tools/board.mjs request <board> <card> <text>                (the owner's request, or a reply to keep one going)
+//   node tools/board.mjs requests [--json]                           (agent requests waiting for a run, oldest first)
+//   node tools/board.mjs request-reply <board> <card> --file <path> --outcome done|stopped|failed
+//                        [--branch <name>] [--usage <json>] [--move]   (adds the agent's report; --move: to the testing column)
 //   node tools/board.mjs help
 //
 // <board> is a board id or name. <card> is a card title (exact, else a unique part of it).
@@ -51,6 +56,7 @@ const project = await import('../src/board/project.ts');
 const home = await import('../src/board/home.ts');
 const asks = await import('../src/board/asks.ts');
 const upkeep = await import('../src/board/upkeep.ts');
+const requests = await import('../src/board/requests.ts');
 const { boardToMarkdown } = await import('../src/board/markdown.ts');
 const { validateBoard, emptyBoard } = await import('../src/board/storage.ts');
 const { boardFile, stateFile, MAIN_ID, newBoardId, validateIndex, liveBoards } = await import('../src/board/boards.ts');
@@ -73,6 +79,12 @@ function parseArgs(argv) {
     if (a === '--no-push') opts.noPush = true;
     else if (a === '--no-commit') opts.noCommit = true;
     else if (a === '--file') opts.file = argv[++i];
+    else if (a === '--json') opts.json = true;
+    else if (a === '--owner') opts.owner = true;
+    else if (a === '--move') opts.move = true;
+    else if (a === '--outcome') opts.outcome = argv[++i];
+    else if (a === '--branch') opts.branch = argv[++i];
+    else if (a === '--usage') opts.usage = argv[++i];
     else if (a === '--no-pull') opts.noPull = true;
     else if (a === '--user-approved') opts.approved = true;
     else if (a === '--all') opts.all = true;
@@ -288,7 +300,7 @@ switch (cmd) {
     const addedId = project.addCard(to, rest[3], card.title, [], makeId);
     if (!addedId) fail(`No bucket "${rest[3]}" on ${rest[2]}.`);
     // Keep the notepad, priority, questions, picture and colour as they were.
-    for (const key of ['doc', 'priority', 'asks', 'pic', 'color']) if (card[key]) to.items[addedId][key] = card[key];
+    for (const key of ['doc', 'priority', 'asks', 'request', 'pic', 'color']) if (card[key]) to.items[addedId][key] = card[key];
     const { removeItem } = await import('../src/board/model.ts');
     removeItem(from, card.id);
     const { pruneLinks } = await import('../src/board/links.ts');
@@ -354,7 +366,7 @@ switch (cmd) {
     const id = boardId(rest[0]);
     const board = readBoard(id);
     const card = findCardOrFail(board, rest[1]);
-    asks.addAsk(card, { id: makeId(), from: 'agent', q: rest[2].trim(), a: '', ...(opts.urgent ? { urgent: true } : {}) });
+    asks.addAsk(card, { id: makeId(), from: opts.owner ? 'owner' : 'agent', q: rest[2].trim(), a: '', ...(opts.urgent ? { urgent: true } : {}) });
     writeBoard(id, board);
     save(`Ask the owner about "${home.shortLabel(card)}"`);
     break;
@@ -465,6 +477,77 @@ switch (cmd) {
       writeBoard(id, board);
     }
     save(`Weekly clear: ${total} card(s) from Done and Fixed`);
+    break;
+  }
+  case 'request': {
+    if (rest.length < 3) fail('request <board> <card> <text>');
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    const card = findCardOrFail(board, rest[1]);
+    const text = rest.slice(2).join(' ').trim();
+    // A new request, or the owner's reply on one an agent already answered.
+    card.request = card.request?.text.trim()
+      ? requests.addOwnerTurn(card.request, text)
+      : { text, at: new Date().toISOString(), turns: [] };
+    writeBoard(id, board);
+    save(`Agent request on "${home.shortLabel(card)}"`);
+    break;
+  }
+  case 'requests': {
+    pullSoft();
+    const open = [];
+    for (const b of loadAll().all) {
+      for (const { item, request } of requests.findOpenRequests(b.board)) {
+        open.push({
+          board: b.id,
+          boardName: b.name,
+          cardId: item.id,
+          card: home.shortLabel(item),
+          bucket: item.parent ? b.board.items[item.parent]?.title ?? null : null,
+          request: request.text,
+          at: request.at,
+          branch: request.branch ?? null,
+          turns: request.turns.map((t) => ({ from: t.from, text: t.text })),
+        });
+      }
+    }
+    open.sort((a, b) => a.at.localeCompare(b.at));
+    if (opts.json) console.log(JSON.stringify(open));
+    else if (!open.length) console.log('No agent requests waiting.');
+    else for (const r of open) console.log(`${r.boardName} | ${r.card} | ${r.request.slice(0, 80)}`);
+    break;
+  }
+  case 'request-reply': {
+    if (rest.length < 2 || !opts.file) fail('request-reply <board> <card> --file <path> --outcome done|stopped|failed [--branch x] [--usage json] [--move]');
+    const outcome = opts.outcome ?? 'done';
+    if (!['done', 'stopped', 'failed'].includes(outcome)) fail('--outcome is done, stopped or failed.');
+    const text = readFileSync(opts.file, 'utf8').replace(/\r\n/g, '\n').trim();
+    if (!text) fail('The reply file is empty.');
+    let usage;
+    if (opts.usage) {
+      try {
+        usage = JSON.parse(opts.usage);
+      } catch {
+        fail('--usage is not valid JSON.');
+      }
+    }
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    // Card by id (id:<id>) or by title.
+    const card = rest[1].startsWith('id:') ? board.items[rest[1].slice(3)] : findCardOrFail(board, rest[1]);
+    if (!card?.request) fail('That card has no agent request.');
+    card.request = requests.addAgentTurn(card.request, text, outcome, usage, opts.branch);
+    let moved = '';
+    if (opts.move && outcome === 'done') {
+      // Bugs go to Fix ready to test, everything else to Ready to test, when the board has those columns.
+      const from = card.parent ? board.items[card.parent]?.title.toLowerCase() : '';
+      const to = from === 'bugs' || from === 'fix ready to test' ? 'Fix ready to test' : 'Ready to test';
+      if (project.findBucket(board, to) && project.moveCardTo(board, card.id, to)) moved = ` and move it to ${to}`;
+    }
+    writeBoard(id, board);
+    save(`Agent reply on "${home.shortLabel(card)}"${moved}`);
     break;
   }
   case 'help':

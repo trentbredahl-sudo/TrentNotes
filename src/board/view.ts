@@ -1,4 +1,4 @@
-import type { Ask, Block, Board, Camera, Face, Id, Item, Link, OptionList, Pic, Tint } from './types';
+import type { AgentRequest, Ask, Block, Board, Camera, Face, Id, Item, Link, OptionList, Pic, Tint } from './types';
 import { atRest, HELD, REST, springStep } from './spring';
 import { drawDots, type Mover } from './dots';
 import { drawOverlay, type DrawnString, type OverlayColors, type OverlayState, type ReceptionDot } from './overlay';
@@ -19,6 +19,7 @@ import { emptyTrash, restoreItem, trashItem } from './trash';
 import { deepestFirst, matchSize } from './select';
 import { addChecks, parsePadLines, removeChecks, toggleCheckLine } from './checks';
 import { askState } from './asks';
+import { requestState } from './requests';
 import { aspectOf, newPicSize, placePic, type Rect } from './pics';
 import { pictureUrl, whenPictureArrives } from '../pictures';
 import { PRIORITY_NAMES, type Priority } from './priority';
@@ -63,6 +64,8 @@ export interface Hooks {
   openNote?: (id: Id) => void;
   /** The question marker on a note was pressed. */
   openAsks?: (id: Id) => void;
+  /** The agent request marker on a note was pressed. */
+  openRequest?: (id: Id) => void;
   drawMode?: (on: boolean) => void;
   /** Reorder started on a bucket (its id) or ended (null). */
   reorder?: (bucketId: Id | null) => void;
@@ -138,6 +141,8 @@ export interface View {
   setFlow(ids: Id[], on: boolean): void;
   setPriority(ids: Id[], priority: Priority | null): void;
   setAsks(id: Id, asks: Ask[], tag?: string): void;
+  /** Sets or (with null) removes a note's agent request. */
+  setRequest(id: Id, request: AgentRequest | null, tag?: string): void;
   /** Moves a flow card along its bucket's first flow arrow. */
   flowNext(id: Id): void;
   setSnapAid(aid: { id: Id; lines: GuideLine[] } | null): void;
@@ -270,6 +275,30 @@ export function createView(
     applyMarks(item, d);
   }
 
+  /** The agent request marker: filled while it waits for an agent, outlined once the agent replied. */
+  function applyRequestMark(item: Item, d: Drawn): void {
+    const state = requestState(item);
+    let node = d.el.querySelector<HTMLButtonElement>(':scope > .req-node');
+    if (!state) {
+      node?.remove();
+      return;
+    }
+    if (!node) {
+      node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'req-node';
+      node.textContent = 'R';
+      node.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSelected(item.id);
+        hooks.openRequest?.(item.id);
+      });
+      d.el.append(node);
+    }
+    node.classList.toggle('replied', state === 'replied');
+    node.setAttribute('aria-label', state === 'waiting' ? 'Agent request waiting for a run, open' : 'Agent replied to the request, open');
+  }
+
   /** The priority tag and the question marker. Their elements exist only on notes that have them. */
   function applyMarks(item: Item, d: Drawn): void {
     if (item.kind !== 'note') return;
@@ -287,6 +316,7 @@ export function createView(
       tag?.remove();
     }
 
+    applyRequestMark(item, d);
     const state = askState(item);
     let node = d.el.querySelector<HTMLButtonElement>(':scope > .ask-node');
     if (!state) {
@@ -1681,6 +1711,16 @@ export function createView(
       hooks.beforeChange?.(tag);
       if (asks.length) item.asks = JSON.parse(JSON.stringify(asks));
       else delete item.asks;
+      applyMarks(item, d);
+      emit();
+    },
+    setRequest(id, request, tag) {
+      const item = board.items[id];
+      const d = drawn.get(id);
+      if (!item || !d || item.kind !== 'note') return;
+      hooks.beforeChange?.(tag);
+      if (request) item.request = JSON.parse(JSON.stringify(request));
+      else delete item.request;
       applyMarks(item, d);
       emit();
     },

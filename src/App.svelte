@@ -30,12 +30,13 @@
   import ArrangePicker from './ArrangePicker.svelte';
   import { createSyncController, localStore, type SyncController, type SyncState } from './sync/controller';
   import { githubClient } from './sync/github';
-  import type { Board } from './board/types';
+  import type { AgentRequest, Board } from './board/types';
   import Sidebar from './Sidebar.svelte';
   import Menu from './Menu.svelte';
   import Format from './Format.svelte';
   import Notepad from './Notepad.svelte';
   import AskPanel from './AskPanel.svelte';
+  import RequestPanel from './RequestPanel.svelte';
   import CropPanel from './CropPanel.svelte';
   import { addPicture, hasPicture, readPicture, storePicture } from './pictures';
   import { screenToWorld } from './board/camera';
@@ -109,6 +110,7 @@
   let openNoteId = $state<string | null>(null);
   let formatOpen = $state(false);
   let askNoteId = $state<string | null>(null);
+  let requestNoteId = $state<string | null>(null);
   let cropId = $state<string | null>(null);
   let pictureInput = $state<HTMLInputElement | undefined>();
   let selectedLink = $state<{ id: string; x: number; y: number } | null>(null);
@@ -165,6 +167,7 @@
     flushSave();
     openNoteId = null;
     if (askNoteId) closeAsks();
+    if (requestNoteId) closeRequest();
     menu = null;
     formatOpen = false;
     selectedLink = null;
@@ -320,6 +323,21 @@
     if (askNoteId && !askNote) askNoteId = null;
   });
 
+  const requestNote = $derived.by(() => {
+    version;
+    const item = requestNoteId && view ? view.board.items[requestNoteId] : null;
+    if (!item || item.kind !== 'note') return null;
+    return {
+      id: item.id,
+      title: labelOf(item),
+      request: item.request ? (JSON.parse(JSON.stringify(item.request)) as AgentRequest) : null,
+    };
+  });
+
+  $effect(() => {
+    if (requestNoteId && !requestNote) requestNoteId = null;
+  });
+
   const cropItem = $derived.by(() => {
     version;
     const item = cropId && view ? view.board.items[cropId] : null;
@@ -358,7 +376,25 @@
   function openAsks(id: string) {
     formatOpen = false;
     arrangeOpen = false;
+    if (requestNoteId) closeRequest();
     askNoteId = id;
+  }
+
+  function openRequest(id: string) {
+    formatOpen = false;
+    arrangeOpen = false;
+    askNoteId = null;
+    requestNoteId = id;
+  }
+
+  /** Closing drops a request that was never typed and has no replies. */
+  function closeRequest() {
+    const id = requestNoteId;
+    requestNoteId = null;
+    if (!id || !view) return;
+    const r = view.board.items[id]?.request;
+    if (r && !r.text.trim() && r.turns.length === 0) view.setRequest(id, null, `request-close-${id}`);
+    view.focusItem(id);
   }
 
   /** Closing drops questions left without any text. */
@@ -604,6 +640,7 @@
     };
     view.hooks.openNote = (id) => openNote(id);
     view.hooks.openAsks = (id) => openAsks(id);
+    view.hooks.openRequest = (id) => openRequest(id);
     view.hooks.drawMode = (on) => (drawing = on);
     view.hooks.reorder = (id) => (reorderId = id);
     view.hooks.menu = openMenu;
@@ -1157,6 +1194,13 @@
             openAsks(id);
           }
         : undefined}
+      onRequest={m.kind === 'note'
+        ? () => {
+            const id = m.id;
+            closeMenu(false);
+            openRequest(id);
+          }
+        : undefined}
       onCrop={m.pic
         ? () => {
             const id = m.id;
@@ -1281,6 +1325,7 @@
       priority={fn.priority}
       onPriority={(p) => view?.setPriority(selectedNoteIds, p)}
       onAsks={() => openAsks(fn.id)}
+      onRequest={() => openRequest(fn.id)}
       onClose={() => {
         formatOpen = false;
         view?.focusItem(fn.id);
@@ -1317,6 +1362,19 @@
         {phone}
         onChange={(asks, tag) => view?.setAsks(an.id, asks, tag)}
         onClose={closeAsks}
+      />
+    {/key}
+  {/if}
+  {#if requestNote}
+    {@const rn = requestNote}
+    {#key rn.id}
+      <RequestPanel
+        noteId={rn.id}
+        title={rn.title}
+        request={rn.request}
+        {phone}
+        onChange={(request, tag) => view?.setRequest(rn.id, request, tag)}
+        onClose={closeRequest}
       />
     {/key}
   {/if}

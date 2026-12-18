@@ -17,6 +17,7 @@
     priority?: Priority | null;
     onPriority?: (p: Priority | null) => void;
     onAsks?: () => void;
+    onRequest?: () => void;
     onCrop?: () => void;
     onOpen?: () => void;
     onEditText?: () => void;
@@ -44,6 +45,7 @@
     priority = null,
     onPriority,
     onAsks,
+    onRequest,
     onCrop,
     onOpen,
     onEditText,
@@ -202,6 +204,9 @@
   {/if}
   {#if onAsks}
     <button type="button" role="menuitem" onclick={onAsks}>Agent questions</button>
+  {/if}
+  {#if onRequest}
+    <button type="button" role="menuitem" onclick={onRequest}>Agent request</button>
   {/if}
   {#if onDuplicate}
     <button type="button" role="menuitem" onclick={onDuplicate}>Duplicate</button>

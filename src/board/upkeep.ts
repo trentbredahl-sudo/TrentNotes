@@ -71,10 +71,13 @@ export function dropTicked(item: Item): number {
   return removed;
 }
 
-/** Drops ticked lines from every note on the board, except inside Done and Fixed. Returns lines removed. */
+/** Buckets whose ticks are left alone: the owner's ticks there are instructions a script reads later. */
+export const KEEP_TICKS = ['Git review'] as const;
+
+/** Drops ticked lines from every note on the board, except inside Done, Fixed and Git review. Returns lines removed. */
 export function dropTickedOnBoard(board: Board): number {
   const skip = new Set<Id>();
-  for (const name of CLEARED_STAGES) {
+  for (const name of [...CLEARED_STAGES, ...KEEP_TICKS]) {
     const b = findBucket(board, name);
     if (b) skip.add(b.id);
   }

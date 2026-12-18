@@ -6,6 +6,7 @@ import { parsePadLines } from './checks';
 import { findState } from './project';
 import { PRIORITY_NAMES } from './priority';
 import { isReal } from './asks';
+import { needsRun, usageLine } from './requests';
 
 const tagOf = (n: Item) => (n.priority ? ` [${PRIORITY_NAMES[n.priority]}]` : '');
 
@@ -15,6 +16,19 @@ function askLines(n: Item): string[] {
     const who = `${a.from === 'owner' ? 'Question for agents' : 'Question for the owner'}${a.urgent ? ' (urgent)' : ''}`;
     return [`- ${who}: ${one(a.q)}`, `  Answer: ${a.a.trim() ? one(a.a) : 'waiting'}`];
   });
+}
+
+function requestLines(n: Item): string[] {
+  const r = n.request;
+  if (!r || !r.text.trim()) return [];
+  const one = (s: string) => s.trim().replace(/\s*\n\s*/g, ' ');
+  const out = [`- Agent request: ${one(r.text)}${r.branch ? ` (branch ${r.branch})` : ''}`];
+  for (const t of r.turns) {
+    if (t.from === 'owner') out.push(`  You: ${one(t.text)}`);
+    else out.push(`  Agent (${t.outcome ?? 'done'}${t.usage ? `; ${usageLine(t.usage)}` : ''}): ${one(t.text)}`);
+  }
+  if (needsRun(r)) out.push('  Waiting for the next agent run');
+  return out;
 }
 
 const byName = (a: Item, b: Item) =>
@@ -36,6 +50,7 @@ function simpleLine(n: Item): string {
 
 function isSimpleNote(n: Item): boolean {
   if (n.asks?.some(isReal)) return false;
+  if (n.request?.text.trim()) return false;
   if (n.mode === 'pad') return padLines(n).length <= 1;
   return isEmptyDoc(n.doc);
 }
@@ -102,7 +117,7 @@ function renderBucketNotes(notes: Item[], out: string[]): void {
   for (const n of detailed) {
     const body = n.mode === 'pad' ? padLines(n).slice(1) : renderBlockLines(n.doc ?? []);
     out.push('', `### ${labelOf(n)}${tagOf(n)}`);
-    for (const line of [...body, ...askLines(n)]) out.push(line);
+    for (const line of [...body, ...askLines(n), ...requestLines(n)]) out.push(line);
   }
 }
 
