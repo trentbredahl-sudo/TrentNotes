@@ -22,6 +22,7 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 - `src/board/project.ts` (pure) builds project boards: the State pad, the six stage buckets and their flow arrows, and adds, finds and moves cards.
 - `tools/board.mjs` is the agents' board writer (Node built-ins only; it loads `src/board/*.ts` through Node's type stripping). It works on the local clone `C:/GeneralProjects/TrentNotesData` and commits and pushes each change. The workspace `AGENTS.md` ("Tracking") has the rules.
 - Pictures: `src/board/pics.ts` has the rules (pure), `src/pictures.ts` keeps the files in IndexedDB under the hash of their contents. Sync puts them in `pictures/` in the private data repo. The original file is never changed: a crop is only numbers on the item.
+- `src/board/upkeep.ts` (pure) backs `board.mjs` upkeep commands: `finish`, `clear-ticked`, `clear-done` (to the recycle bin), `pad` and `logline`. The DailyDataDump pipeline runs the first three with no AI before its rollover.
 - `src/board/home.ts` (pure) keeps the Home board's Agent changes log and Urgent questions bucket. Copies there have ids starting `uq-`; `board.mjs` refreshes them on every write and carries answers back.
 - `src/App.svelte` is only the shell (top bar and tool cluster).
 - All colours are CSS variables at the top of `src/styles.css`.

@@ -17,11 +17,17 @@
 //   node tools/board.mjs ask <board> <card> <question> [--urgent]  (asks the owner; urgent also shows on Home)
 //   node tools/board.mjs answer <board> <card> <answer> [--ask <id>]  (answers the owner's question)
 //   node tools/board.mjs log <project> <summary> [--detail "line"]...  (Home board's Agent changes)
+//   node tools/board.mjs pad <board> <bucket> <text> | --file <path>   (replaces what the bucket holds with one pad)
+//   node tools/board.mjs logline <board> <group bucket> <day card> <line> [<line>]...  (makes the bucket and card if missing)
+//   node tools/board.mjs finish <board> <from bucket> <to bucket>     (moves cards whose boxes are all ticked)
+//   node tools/board.mjs clear-ticked <board>|--all                   (drops ticked checkbox lines; skips Done and Fixed)
+//   node tools/board.mjs clear-done <board>|--all --user-approved     (moves Done and Fixed cards to the recycle bin)
+//   node tools/board.mjs help
 //
 // <board> is a board id or name. <card> is a card title (exact, else a unique part of it).
 // Options: --data <dir> (default C:/GeneralProjects/TrentNotesData), --no-push (save and commit only),
-// --no-pull (skip pulling before list/show), --user-approved (needed to move a card into Done or Fixed:
-// only the owner signs work off).
+// --no-commit (save files only; commit yourself later), --no-pull (skip pulling before list/show),
+// --user-approved (needed to move a card into Done or Fixed, or to clear them: only the owner signs work off).
 // Reads pull first (warning and falling back to local if offline); every write pulls, commits and pushes one commit.
 
 import { registerHooks } from 'node:module';
@@ -44,6 +50,7 @@ registerHooks({
 const project = await import('../src/board/project.ts');
 const home = await import('../src/board/home.ts');
 const asks = await import('../src/board/asks.ts');
+const upkeep = await import('../src/board/upkeep.ts');
 const { boardToMarkdown } = await import('../src/board/markdown.ts');
 const { validateBoard, emptyBoard } = await import('../src/board/storage.ts');
 const { boardFile, stateFile, MAIN_ID, newBoardId, validateIndex, liveBoards } = await import('../src/board/boards.ts');
@@ -64,6 +71,8 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--no-push') opts.noPush = true;
+    else if (a === '--no-commit') opts.noCommit = true;
+    else if (a === '--file') opts.file = argv[++i];
     else if (a === '--no-pull') opts.noPull = true;
     else if (a === '--user-approved') opts.approved = true;
     else if (a === '--all') opts.all = true;
@@ -159,9 +168,21 @@ function loadAll() {
 function save(message) {
   const { all, changed } = loadAll();
   for (const b of all) if (changed.has(b.id)) writeBoard(b.id, b.board);
+  if (opts.noCommit) {
+    console.log(`Saved, not committed: ${message}`);
+    return;
+  }
   git('add', '-A');
   if (git('status', '--porcelain') === '') {
     console.log('Nothing changed.');
+    // Still send any commits an earlier --no-push call left behind.
+    if (!opts.noPush) {
+      try {
+        git('push', '-q');
+      } catch {
+        console.error('Warning: could not push TrentNotesData.');
+      }
+    }
     return;
   }
   git('commit', '-q', '-m', message);
@@ -374,6 +395,86 @@ switch (cmd) {
     save(opts.all ? 'Tidy every board' : `Tidy ${rest[0]}`);
     break;
   }
+  case 'pad': {
+    if (rest.length < 2 || (rest.length < 3 && !opts.file)) fail('pad <board> <bucket> <text> | --file <path>');
+    const text = opts.file ? readFileSync(opts.file, 'utf8') : rest.slice(2).join(' ');
+    if (!text.trim()) fail('The pad text is empty.');
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    if (!upkeep.setPad(board, rest[1], text.replace(/\r\n/g, '\n'), makeId)) fail(`No bucket "${rest[1]}" on that board.`);
+    writeBoard(id, board);
+    save(`Replace the ${rest[1]} pad`);
+    break;
+  }
+  case 'logline': {
+    if (rest.length < 4) fail('logline <board> <group bucket> <day card> <line> [<line>]...');
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    upkeep.addLogLines(board, rest[1], rest[2], rest.slice(3), makeId);
+    writeBoard(id, board);
+    save(`Log lines on ${rest[2]}`);
+    break;
+  }
+  case 'finish': {
+    if (rest.length < 3) fail('finish <board> <from bucket> <to bucket>');
+    checkSignOff(rest[2]);
+    pull();
+    const id = boardId(rest[0]);
+    const board = readBoard(id);
+    const moved = upkeep.finishTicked(board, rest[1], rest[2]);
+    for (const t of moved) console.log(`Moved "${t}" to ${rest[2]}`);
+    if (!moved.length) {
+      console.log(`No fully ticked cards in ${rest[1]}.`);
+      break;
+    }
+    writeBoard(id, board);
+    save(`Move ${moved.length} fully ticked card(s) to ${rest[2]}`);
+    break;
+  }
+  case 'clear-ticked': {
+    if (!opts.all && rest.length < 1) fail('clear-ticked <board>, or clear-ticked --all');
+    pull();
+    const ids = opts.all ? liveBoards(readIndex()).map((m) => m.id) : [boardId(rest[0])];
+    let total = 0;
+    for (const id of ids) {
+      const board = readBoard(id);
+      const n = upkeep.dropTickedOnBoard(board);
+      if (!n) continue;
+      total += n;
+      console.log(`${id}: removed ${n} ticked line(s)`);
+      writeBoard(id, board);
+    }
+    save(`Clear ${total} ticked line(s)`);
+    break;
+  }
+  case 'clear-done': {
+    if (!opts.all && rest.length < 1) fail('clear-done <board>, or clear-done --all');
+    if (!opts.approved) fail('Clearing Done and Fixed is the owner\'s weekly job. Pass --user-approved if they set it up.');
+    pull();
+    const ids = opts.all ? liveBoards(readIndex()).map((m) => m.id) : [boardId(rest[0])];
+    let total = 0;
+    for (const id of ids) {
+      const board = readBoard(id);
+      let n = 0;
+      for (const name of upkeep.CLEARED_STAGES) n += upkeep.clearBucket(board, name);
+      if (!n) continue;
+      total += n;
+      console.log(`${id}: cleared ${n} card(s)`);
+      writeBoard(id, board);
+    }
+    save(`Weekly clear: ${total} card(s) from Done and Fixed`);
+    break;
+  }
+  case 'help':
+  case '--help':
+  case '-h':
+  case undefined: {
+    const top = readFileSync(new URL(import.meta.url), 'utf8').split('\n');
+    console.log(top.slice(1, top.findIndex((l) => l.startsWith('import'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n').trim());
+    break;
+  }
   default:
-    fail('Commands: list, show, add, move, note, state, drop, transfer, new, tidy, priority, asks, ask, answer, log. See the top of tools/board.mjs.');
+    fail(`Unknown command "${cmd}". Run: node tools/board.mjs help`);
 }
