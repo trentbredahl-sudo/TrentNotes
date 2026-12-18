@@ -333,25 +333,37 @@
     min-height: 44px;
     padding: 0 10px;
     background: none;
-    border: 0;
-    border-radius: 6px;
+    border: 1px solid transparent;
+    border-radius: var(--btn-radius);
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition: var(--btn-ease);
   }
 
   button[role='menuitem']:hover {
-    background: var(--note);
+    background: var(--btn-face-hover);
+    border-color: var(--bevel);
+  }
+
+  button[role='menuitem']:active {
+    border-color: var(--bevel-pressed);
   }
 
   button[role='menuitem']:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
-    background: var(--note);
+    background: var(--btn-face-hover);
   }
 
   button[role='menuitem'].danger {
-    color: #ff9b9b;
+    color: var(--btn-danger);
+  }
+
+  button[role='menuitem'].danger:hover {
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
+    border-color: var(--btn-danger);
   }
 </style>
