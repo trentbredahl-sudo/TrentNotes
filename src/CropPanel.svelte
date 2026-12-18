@@ -286,16 +286,22 @@
   .buttons button {
     min-height: 44px;
     padding: 0 14px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
+    transition: var(--btn-ease);
   }
 
   .buttons button:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  .buttons button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
   }
 
   .buttons button:disabled {
@@ -304,9 +310,13 @@
   }
 
   .buttons .main {
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--btn-primary);
+    color: var(--btn-primary-text);
     font-weight: 600;
+  }
+
+  .buttons .main:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
   }
 
   button:focus-visible {

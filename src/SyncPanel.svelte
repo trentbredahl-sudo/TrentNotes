@@ -183,17 +183,23 @@
     flex: 1;
     min-height: 44px;
     padding: 0 10px;
-    background: var(--note);
-    color: var(--text);
-    border: 1px solid var(--note-border);
-    border-radius: var(--radius);
+    background: var(--btn-face);
+    color: var(--btn-text);
+    border: 1px solid;
+    border-color: var(--bevel);
+    border-radius: var(--btn-radius);
     font: inherit;
     cursor: pointer;
     white-space: nowrap;
+    transition: var(--btn-ease);
   }
 
   button:hover:not(:disabled) {
-    background: #454c55;
+    background: var(--btn-face-hover);
+  }
+
+  button:active:not(:disabled) {
+    border-color: var(--bevel-pressed);
   }
 
   button:disabled {
@@ -208,7 +214,12 @@
 
   .forget {
     flex: none;
-    background: transparent;
-    color: var(--text-dim);
+    color: var(--btn-danger);
+    border-color: var(--btn-danger);
+  }
+
+  .forget:hover:not(:disabled) {
+    background: var(--btn-danger);
+    color: var(--btn-danger-text);
   }
 </style>
