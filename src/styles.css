@@ -7,8 +7,6 @@
   --text-dim: #a0a6af;
   --note: #3a4048;
   --note-border: #4d545e;
-  --hover: #454c55; /* button hover background */
-  --danger: #ff9b9b; /* destructive actions */
   --accent: #7cc4ff;
   --portal-hue: rgba(170, 130, 255, 0.5); /* marks a portal: a card that opens into a page */
   --ask: #ff9ec7; /* agent questions: its own hue, so it never reads as selection or a priority */
