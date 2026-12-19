@@ -26,6 +26,7 @@ Personal notes and task board. Notes are bubbles on a huge zoomable canvas. Buck
 - `testing.json` in the data repo: for each card in Ready to test / Fix ready to test, the project's main commit when it got there. Every `board.mjs` write keeps it current; `board.mjs testing` lists it and `testing-reset` restarts a card. The DailyDataDump Git tidy uses it to flag cards whose project changed since testing started. The app does not read it.
 - `src/board/upkeep.ts` (pure) backs `board.mjs` upkeep commands: `finish`, `clear-ticked`, `clear-done` (to the recycle bin), `pad` and `logline`. The DailyDataDump pipeline runs the first three with no AI before its rollover.
 - `src/board/home.ts` (pure) keeps the Home board's Agent changes log and Urgent questions bucket. Copies there have ids starting `uq-`; `board.mjs` refreshes them on every write and carries answers back.
+- `locked: true` on a `BoardMeta` (in `boards.json`, set from the board list's Lock buttons) means the project is on the back burner: agents and git sweeps skip it. `node tools/board.mjs locked` lists them.
 - `src/App.svelte` is only the shell (top bar and tool cluster).
 - All colours are CSS variables at the top of `src/styles.css`.
 

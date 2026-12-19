@@ -12,6 +12,8 @@ export interface BoardMeta {
   order?: number;
   /** The group (nest) it sits in, by name. A group exists while a board is in it. */
   group?: string;
+  /** On the back burner: agents and git sweeps skip this project. Only `true` is stored. */
+  locked?: true;
 }
 
 export const MAIN_ID = 'main';
@@ -43,6 +45,7 @@ export function validateIndex(raw: unknown): BoardMeta[] | null {
       const group = typeof r.group === 'string' ? r.group.trim().slice(0, GROUP_MAX) : '';
       if (group) meta.group = group;
     }
+    if (r.locked === true) meta.locked = true;
     seen.add(r.id);
     out.push(meta);
   }
@@ -63,7 +66,7 @@ export function sortIndex(list: BoardMeta[]): BoardMeta[] {
 }
 
 /** One spelling per entry, so the order its fields were set in never looks like a change. */
-const spell = (m: BoardMeta) => JSON.stringify([m.id, m.name, m.updated, m.deletedAt ?? null, m.order ?? null, m.group ?? null]);
+const spell = (m: BoardMeta) => JSON.stringify([m.id, m.name, m.updated, m.deletedAt ?? null, m.order ?? null, m.group ?? null, m.locked ?? null]);
 
 function newer(a: BoardMeta, b: BoardMeta): BoardMeta {
   if (a.updated !== b.updated) return a.updated > b.updated ? a : b;
@@ -227,6 +230,29 @@ export function renameGroup(list: BoardMeta[], from: string, to: string, now = D
   const name = to.trim().slice(0, GROUP_MAX);
   if (!name || name === from) return list;
   return sortIndex(list.map((m) => (m.group === from && m.deletedAt === undefined ? { ...m, group: name, updated: now } : m)));
+}
+
+function withLock(m: BoardMeta, on: boolean, now: number): BoardMeta {
+  if (!!m.locked === on) return m;
+  const next: BoardMeta = { ...m, updated: now };
+  if (on) next.locked = true;
+  else delete next.locked;
+  return next;
+}
+
+/** Locks or unlocks one board. Only a board that changes gets a new time. */
+export function setLocked(list: BoardMeta[], id: string, on: boolean, now = Date.now()): BoardMeta[] {
+  return list.map((m) => (m.id === id ? withLock(m, on, now) : m));
+}
+
+/** Locks or unlocks every live board in a group. */
+export function setGroupLocked(list: BoardMeta[], group: string, on: boolean, now = Date.now()): BoardMeta[] {
+  return list.map((m) => (m.group === group && m.deletedAt === undefined ? withLock(m, on, now) : m));
+}
+
+/** A group shows as locked when all its boards are. */
+export function groupLocked(boards: BoardMeta[]): boolean {
+  return boards.length > 0 && boards.every((b) => b.locked);
 }
 
 /** One step up or down the list as shown, for the keyboard: into, through and out of groups. */
