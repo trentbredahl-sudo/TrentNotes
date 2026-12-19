@@ -10,6 +10,8 @@
 //   node tools/board.mjs note <board> <card> <line> [<line>]...  (adds lines to the card's notepad)
 //   node tools/board.mjs state <board> --goal "..." --left "..." --next "..." --wait "..."
 //   node tools/board.mjs drop <text>                            (Home board's Drop box)
+//   node tools/board.mjs drop-move <board> <bucket> <title> [--detail "line"]...  (moves every Drop box note onto one
+//                        new card: the detail lines first, then the notes word for word under "Original notes:")
 //   node tools/board.mjs transfer <fromBoard> <card> <toBoard> <bucket>
 //   node tools/board.mjs new <name>                              (a new project board)
 //   node tools/board.mjs tidy <board>|--all                      (text 4, medium grid, matching columns and rows)
@@ -353,6 +355,37 @@ switch (cmd) {
     project.addToDropBox(board, rest.join(' '), makeId);
     writeBoard(MAIN_ID, board);
     save('Add a note to the Drop box');
+    break;
+  }
+  case 'drop-move': {
+    // Moves every Drop box note onto one new card (the agent's summary lines, then the notes word for word).
+    if (rest.length < 3) fail('drop-move <board> <bucket> <title> [--detail "line"]...');
+    checkSignOff(rest[1]);
+    pull();
+    const home = readBoard(MAIN_ID);
+    const drop = project.findBucket(home, 'Drop box');
+    const { childrenOf, removeItem } = await import('../src/board/model.ts');
+    // Notes with an agent request or a question stay: the request runner and the owner still need them there.
+    const notes = drop ? childrenOf(home, drop.id).filter((i) => i.kind === 'note' && !i.request && !i.asks?.length).sort((a, b) => a.y - b.y || a.x - b.x) : [];
+    if (!notes.length) { console.log('No Drop box notes to move.'); break; }
+    const { PRIORITIES, PRIORITY_NAMES } = await import('../src/board/priority.ts');
+    const original = notes.flatMap((n) => {
+      const [first, ...more] = noteText(n).split('\n').filter((l) => l.trim());
+      const tag = n.priority ? ` [${PRIORITY_NAMES[n.priority]}]` : '';
+      return [`- ${first}${tag}`, ...more.map((l) => `  ${l.trim()}`)];
+    });
+    const id = boardId(rest[0]);
+    const target = id === MAIN_ID ? home : readBoard(id);
+    const addedId = project.addCard(target, rest[1], rest[2], [...(opts.detail ?? []), 'Original notes:', ...original], makeId);
+    if (!addedId) fail(`No bucket "${rest[1]}" on ${rest[0]}.`);
+    const top = notes.map((n) => n.priority).filter(Boolean).sort((a, b) => PRIORITIES.indexOf(a) - PRIORITIES.indexOf(b))[0];
+    if (top) target.items[addedId].priority = top;
+    for (const n of notes) removeItem(home, n.id);
+    const { pruneLinks } = await import('../src/board/links.ts');
+    pruneLinks(home);
+    writeBoard(MAIN_ID, home);
+    if (id !== MAIN_ID) writeBoard(id, target);
+    save(`Move ${notes.length} Drop box note(s) to ${rest[0]} ${rest[1]}`);
     break;
   }
   case 'transfer': {
