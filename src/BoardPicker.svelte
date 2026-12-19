@@ -7,6 +7,9 @@
     moveInList,
     renameGroup,
     setGroup,
+    setGroupLocked,
+    setLocked,
+    groupLocked,
     stepInList,
     type BoardMeta,
     type DropSpot,
@@ -59,19 +62,20 @@
     name: string;
     group: string | null; // the group this board is in
     count: number; // boards in a group row
+    shelved: boolean; // locked: agents and git sweeps skip it
   }
 
   const rows = $derived.by(() => {
     const out: Row[] = [];
     for (const e of entries) {
       if (e.kind === 'board') {
-        out.push({ key: `b:${e.board.id}`, ref: { board: e.board.id }, name: e.board.name, group: null, count: 0 });
+        out.push({ key: `b:${e.board.id}`, ref: { board: e.board.id }, name: e.board.name, group: null, count: 0, shelved: !!e.board.locked });
         continue;
       }
-      out.push({ key: `g:${e.name}`, ref: { group: e.name }, name: e.name, group: null, count: e.boards.length });
+      out.push({ key: `g:${e.name}`, ref: { group: e.name }, name: e.name, group: null, count: e.boards.length, shelved: groupLocked(e.boards) });
       if (closed.has(e.name)) continue;
       for (const b of e.boards) {
-        out.push({ key: `b:${b.id}`, ref: { board: b.id }, name: b.name, group: e.name, count: 0 });
+        out.push({ key: `b:${b.id}`, ref: { board: b.id }, name: b.name, group: e.name, count: 0, shelved: !!b.locked });
       }
     }
     return out;
@@ -217,6 +221,15 @@
     draft = name;
   }
 
+  function toggleBoardLock() {
+    if (!current) return;
+    onReorder(setLocked(list, current.id, !current.locked));
+  }
+
+  function toggleGroupLock(name: string, on: boolean) {
+    onReorder(setGroupLocked(list, name, on));
+  }
+
   function submit(e: SubmitEvent) {
     e.preventDefault();
     const name = draft.trim();
@@ -281,10 +294,19 @@
           >
             {#if isGroup}<span class="caret small" class:shut={closed.has(row.name)} aria-hidden="true"></span>{/if}
             <span class="name">{row.name}</span>
+            {#if row.shelved}<span class="lockmark">Locked</span>{/if}
             {#if isGroup}<span class="count">{row.count}</span>{/if}
           </button>
           {#if isGroup}
             <button type="button" class="side" aria-label={`Rename group ${row.name}`} onclick={() => beginGroupRename(row.name)}>Rename</button>
+            <button
+              type="button"
+              class="side"
+              aria-label={`${row.shelved ? 'Unlock' : 'Lock'} group ${row.name}`}
+              aria-pressed={row.shelved}
+              title={row.shelved ? 'Agents skip this group. Click to unlock.' : 'Lock: agents and git checks skip this group'}
+              onclick={() => toggleGroupLock(row.name, !row.shelved)}
+            >{row.shelved ? 'Unlock' : 'Lock'}</button>
           {/if}
           {#if !('board' in row.ref && row.ref.board === MAIN_ID)}
             <button
@@ -316,6 +338,14 @@
         disabled={openId === MAIN_ID}
         onclick={() => begin('group')}
       >Group</button>
+      <button
+        type="button"
+        aria-label={current?.locked ? 'Unlock this board' : 'Lock this board'}
+        aria-pressed={!!current?.locked}
+        title={current?.locked ? 'Agents skip this board. Click to unlock.' : 'Lock: agents and git checks skip this board'}
+        disabled={!current}
+        onclick={toggleBoardLock}
+      >{current?.locked ? 'Unlock' : 'Lock'}</button>
       <button type="button" onclick={() => begin('delete')} disabled={boards.length < 2}>Delete</button>
     </div>
   {:else if step === 'delete'}
@@ -588,6 +618,17 @@
 
   .count {
     font-weight: 400;
+  }
+
+  /* Plain word, dim, so a back-burner project reads as set aside without a new colour. */
+  .lockmark {
+    flex: none;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-dim);
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    padding: 0 4px;
   }
 
   .side {

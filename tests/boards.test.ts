@@ -6,6 +6,9 @@ import {
   mergeIndex,
   newBoardId,
   sameIndex,
+  setGroupLocked,
+  setLocked,
+  groupLocked,
   stateFile,
   validateIndex,
   type BoardMeta,
@@ -52,5 +55,54 @@ describe('board list', () => {
     expect(newBoardId('Projects', list)).toBe('projects-2');
     expect(newBoardId('Main', list)).toBe('main-2');
     expect(newBoardId('!!!', list)).toBe('board');
+  });
+});
+
+describe('locked boards', () => {
+  it('validate keeps only locked: true', () => {
+    const list = validateIndex([
+      { id: 'a', name: 'A', updated: 1, locked: true },
+      { id: 'b', name: 'B', updated: 1, locked: 'yes' },
+      { id: 'c', name: 'C', updated: 1, locked: false },
+    ]);
+    expect(list?.find((m) => m.id === 'a')?.locked).toBe(true);
+    expect(list?.find((m) => m.id === 'b')).not.toHaveProperty('locked');
+    expect(list?.find((m) => m.id === 'c')).not.toHaveProperty('locked');
+  });
+
+  it('merge and same see a lock change', () => {
+    const a: BoardMeta[] = [{ id: 'main', name: 'Home', updated: 0 }, { id: 'x', name: 'X', updated: 5 }];
+    const b: BoardMeta[] = [{ id: 'main', name: 'Home', updated: 0 }, { id: 'x', name: 'X', updated: 5, locked: true }];
+    expect(sameIndex(a, b)).toBe(false);
+    expect(mergeIndex(a, b)).toEqual(mergeIndex(b, a));
+    const later = setLocked(a, 'x', true, 9);
+    expect(mergeIndex(b, later).find((m) => m.id === 'x')).toEqual({ id: 'x', name: 'X', updated: 9, locked: true });
+  });
+
+  it('setLocked bumps only the board that changes', () => {
+    const list: BoardMeta[] = [{ id: 'main', name: 'Home', updated: 0 }, { id: 'x', name: 'X', updated: 5, locked: true }];
+    expect(setLocked(list, 'x', true, 9)).toEqual(list);
+    const off = setLocked(list, 'x', false, 9);
+    expect(off[1]).toEqual({ id: 'x', name: 'X', updated: 9 });
+  });
+
+  it('setGroupLocked locks a whole group', () => {
+    const list: BoardMeta[] = [
+      { id: 'main', name: 'Home', updated: 0 },
+      { id: 'a', name: 'A', updated: 1, group: 'G', locked: true },
+      { id: 'b', name: 'B', updated: 1, group: 'G' },
+      { id: 'c', name: 'C', updated: 1 },
+    ];
+    expect(groupLocked(list.filter((m) => m.group === 'G'))).toBe(false);
+    const on = setGroupLocked(list, 'G', true, 7);
+    expect(on.map((m) => [m.id, m.updated, !!m.locked])).toEqual([
+      ['main', 0, false],
+      ['a', 1, true],
+      ['b', 7, true],
+      ['c', 1, false],
+    ]);
+    expect(groupLocked(on.filter((m) => m.group === 'G'))).toBe(true);
+    const off = setGroupLocked(on, 'G', false, 8);
+    expect(off.filter((m) => m.locked)).toEqual([]);
   });
 });

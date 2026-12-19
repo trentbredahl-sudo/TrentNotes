@@ -3,6 +3,7 @@
 // using the app's own board code so every saved file stays valid. Node built-ins only.
 //
 //   node tools/board.mjs list
+//   node tools/board.mjs locked                                  (locked boards, one name per line: agents and git sweeps skip them)
 //   node tools/board.mjs show <board>
 //   node tools/board.mjs add <board> <bucket> <title> [--detail "line"]...
 //   node tools/board.mjs move <board> <card> [<bucket>]        (no bucket: one step along the arrow)
@@ -273,6 +274,11 @@ switch (cmd) {
   case 'list': {
     pullSoft();
     for (const m of liveBoards(readIndex())) console.log(`${m.id}\t${m.name}`);
+    break;
+  }
+  case 'locked': {
+    pullSoft();
+    for (const m of liveBoards(readIndex())) if (m.locked) console.log(m.name);
     break;
   }
   case 'show': {
